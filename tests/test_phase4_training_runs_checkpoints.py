@@ -262,6 +262,19 @@ class TestCheckpointsEndpoints:
         (config.checkpoints_base / "run-u2" / "ckpt_b").mkdir(parents=True, exist_ok=True)
         (config.checkpoints_base / "run-u2" / "ckpt_b" / "model.safetensors").write_bytes(b"b")
 
+        # Add a CheckpointDB with naive datetime to verify no naive vs aware comparison crash
+        async with get_session() as db:
+            db_ckpt = CheckpointDB(
+                model_id="run-u1",
+                checkpoint_id="ckpt_db_naive",
+                checkpoint_type=CheckpointType.TRAINING,
+                status=CheckpointStatus.COMPLETED,
+                created_at=datetime(2026, 1, 1, 12, 0, 0),  # naive datetime
+                completed_at=datetime(2026, 1, 1, 12, 5, 0),  # naive datetime
+            )
+            db.add(db_ckpt)
+            await db.commit()
+
         resp = client.get("/api/v1/checkpoints?limit=10&offset=0")
         assert resp.status_code == 200
         data = resp.json()

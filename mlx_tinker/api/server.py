@@ -606,7 +606,7 @@ def _register_routes(app: FastAPI) -> None:
             all_checkpoints.extend(ckpts)
 
         all_checkpoints.sort(
-            key=lambda c: c.time if isinstance(c.time, datetime) else datetime.min.replace(tzinfo=timezone.utc),
+            key=_checkpoint_sort_key,
             reverse=True,
         )
         total = len(all_checkpoints)
@@ -975,6 +975,28 @@ def _normalize_model_id(model_id: str) -> str:
     return model_id
 
 
+def _normalize_dt(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None or dt.tzinfo.utcoffset(dt) is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _checkpoint_sort_key(c: Checkpoint) -> float:
+    t = c.time
+    if isinstance(t, str):
+        try:
+            t = datetime.fromisoformat(t)
+        except ValueError:
+            return float("-inf")
+    if isinstance(t, datetime):
+        if t.tzinfo is None or t.tzinfo.utcoffset(t) is None:
+            t = t.replace(tzinfo=timezone.utc)
+        return t.timestamp()
+    return float("-inf")
+
+
 async def _get_checkpoints_for_model(
     model_id: str, config: EngineConfig | None = None
 ) -> list[Checkpoint]:
@@ -999,15 +1021,16 @@ async def _get_checkpoints_for_model(
                 mtime = datetime.fromtimestamp(child.stat().st_mtime, tz=timezone.utc)
                 db_row = db_by_key.get((ckpt_id, CheckpointType.SAMPLER))
                 public = db_row.public if db_row else False
-                expires_at = db_row.expires_at if db_row else None
-                created_at = (db_row.completed_at or db_row.created_at) if db_row else mtime
+                expires_at = _normalize_dt(db_row.expires_at) if db_row else None
+                raw_created = (db_row.completed_at or db_row.created_at) if db_row else mtime
+                created_at = _normalize_dt(raw_created)
                 if db_row and db_row.size_bytes is not None:
                     size_bytes = db_row.size_bytes
                 tinker_path = format_tinker_path(model_id, ckpt_id, CheckpointType.SAMPLER)
                 checkpoints[(ckpt_id, "sampler")] = Checkpoint(
                     checkpoint_id=ckpt_id,
                     checkpoint_type="sampler",
-                    time=created_at,
+                    time=created_at or mtime,
                     tinker_path=tinker_path,
                     size_bytes=size_bytes,
                     public=public,
@@ -1025,15 +1048,16 @@ async def _get_checkpoints_for_model(
                 mtime = datetime.fromtimestamp(child.stat().st_mtime, tz=timezone.utc)
                 db_row = db_by_key.get((ckpt_id, CheckpointType.TRAINING))
                 public = db_row.public if db_row else False
-                expires_at = db_row.expires_at if db_row else None
-                created_at = (db_row.completed_at or db_row.created_at) if db_row else mtime
+                expires_at = _normalize_dt(db_row.expires_at) if db_row else None
+                raw_created = (db_row.completed_at or db_row.created_at) if db_row else mtime
+                created_at = _normalize_dt(raw_created)
                 if db_row and db_row.size_bytes is not None:
                     size_bytes = db_row.size_bytes
                 tinker_path = format_tinker_path(model_id, ckpt_id, CheckpointType.TRAINING)
                 checkpoints[(ckpt_id, "training")] = Checkpoint(
                     checkpoint_id=ckpt_id,
                     checkpoint_type="training",
-                    time=created_at,
+                    time=created_at or mtime,
                     tinker_path=tinker_path,
                     size_bytes=size_bytes,
                     public=public,
@@ -1049,16 +1073,19 @@ async def _get_checkpoints_for_model(
             checkpoints[key] = Checkpoint(
                 checkpoint_id=r.checkpoint_id,
                 checkpoint_type=ckpt_type_str,
-                time=r.completed_at or r.created_at,
+                time=(
+                    _normalize_dt(r.completed_at or r.created_at)
+                    or datetime.min.replace(tzinfo=timezone.utc)
+                ),
                 tinker_path=tinker_path,
                 size_bytes=r.size_bytes,
                 public=r.public,
-                expires_at=r.expires_at,
+                expires_at=_normalize_dt(r.expires_at),
             )
 
     result = list(checkpoints.values())
     result.sort(
-        key=lambda c: c.time if isinstance(c.time, datetime) else datetime.min.replace(tzinfo=timezone.utc),
+        key=_checkpoint_sort_key,
         reverse=True,
     )
     return result

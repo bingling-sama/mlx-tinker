@@ -109,6 +109,9 @@ LORA_UI_CSS = """:root {
   --accent-soft: #eff6ff;
   --good: #059669;
   --good-soft: #d1fae5;
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --danger-soft: #fee2e2;
   --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
   --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
   --radius: 12px;
@@ -129,6 +132,9 @@ LORA_UI_CSS = """:root {
     --accent-soft: rgba(59, 130, 246, 0.1);
     --good: #10b981;
     --good-soft: rgba(16, 185, 129, 0.1);
+    --danger: #ef4444;
+    --danger-hover: #f87171;
+    --danger-soft: rgba(239, 68, 68, 0.1);
     --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
     --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 1px 2px 0 rgba(0, 0, 0, 0.2);
   }
@@ -418,6 +424,18 @@ select {
   background: transparent;
 }
 
+.action-button.danger {
+  background: transparent;
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.action-button.danger:hover {
+  background: var(--danger-soft);
+  border-color: var(--danger-hover);
+  color: var(--danger-hover);
+}
+
 .detail-body {
   display: grid;
   gap: 20px;
@@ -675,6 +693,11 @@ function renderCollection(target, items, emptyMessage) {
       await exportLiveAndDownload(button.dataset.modelId, button);
     });
   });
+  target.querySelectorAll("[data-action='unload']").forEach((button) => {
+    button.addEventListener("click", async () => {
+      await unloadLiveModel(button.dataset.modelId, button);
+    });
+  });
 }
 
 function renderCard(item) {
@@ -694,6 +717,10 @@ function renderCard(item) {
       ? `<button class="action-button primary" data-action="download" data-id="${escapeAttr(item.id)}" type="button">Download zip</button>`
       : "";
 
+  const unloadAction = item.is_live && !item.is_exported
+    ? `<button class="action-button danger" data-action="unload" data-model-id="${escapeAttr(item.openai_model_id)}" type="button">Unload</button>`
+    : "";
+
   return `
     <article class="lora-card">
       <div class="card-head">
@@ -710,6 +737,7 @@ function renderCard(item) {
       </div>
       <div class="card-actions">
         ${primaryAction}
+        ${unloadAction}
         <button class="action-button secondary" data-action="detail" data-id="${escapeAttr(item.id)}" type="button">Details</button>
         <button class="action-button secondary" data-action="copy" data-value="${escapeAttr(item.openai_model_id)}" type="button">Copy model id</button>
       </div>
@@ -758,6 +786,11 @@ function renderDetail(detail) {
             ? `<button class="action-button primary" data-detail-download="${escapeAttr(item.id)}" type="button">Download zip</button>`
             : ""
       }
+      ${
+        item.is_live && !item.is_exported
+          ? `<button class="action-button danger" data-detail-unload="${escapeAttr(item.openai_model_id)}" type="button">Unload</button>`
+          : ""
+      }
     </div>
 
     <div class="detail-block">
@@ -805,6 +838,12 @@ function renderDetail(detail) {
   if (exportButton) {
     exportButton.addEventListener("click", async () => {
       await exportLiveAndDownload(exportButton.dataset.detailExport, exportButton);
+    });
+  }
+  const unloadButton = els.detailBody.querySelector("[data-detail-unload]");
+  if (unloadButton) {
+    unloadButton.addEventListener("click", async () => {
+      await unloadLiveModel(unloadButton.dataset.detailUnload, unloadButton);
     });
   }
 }
@@ -893,6 +932,37 @@ async function exportLiveAndDownload(modelId, button) {
     const item = await response.json();
     await loadCatalog();
     window.location.href = `/api/v1/loras/${encodeURIComponent(item.id)}/download`;
+  } catch (error) {
+    window.alert(error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+}
+
+async function unloadLiveModel(modelId, button) {
+  const confirmed = window.confirm(`Are you sure you want to unload live model "${modelId}" from memory?`);
+  if (!confirmed) {
+    return;
+  }
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = "Unloading...";
+  try {
+    const response = await fetch("/api/v1/unload_model", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model_id: modelId }),
+    });
+    if (!response.ok) {
+      throw new Error(`Unload failed: ${response.status}`);
+    }
+    await loadCatalog();
+    if (els.detailTitle.textContent.includes(modelId) || els.detailBody.innerHTML.includes(modelId)) {
+      els.detailTitle.textContent = "Choose a LoRA";
+      els.detailBody.className = "detail-body empty-state";
+      els.detailBody.textContent = "Select any live or exported LoRA to inspect its config, training stats, and artifact contents.";
+    }
   } catch (error) {
     window.alert(error.message);
   } finally {

@@ -213,7 +213,13 @@ class LoraCatalogService:
         session_rows_by_id = {row.session_id: row for row in session_rows}
 
         sampling_sessions_by_model: dict[str, list[SamplingSessionDB]] = defaultdict(list)
-        for row in sorted(sampling_sessions, key=lambda row: row.created_at, reverse=True):
+        for row in sorted(
+            sampling_sessions,
+            key=lambda row: (
+                _normalize_dt(row.created_at) or datetime.min.replace(tzinfo=timezone.utc)
+            ).timestamp(),
+            reverse=True,
+        ):
             if row.model_id:
                 sampling_sessions_by_model[row.model_id].append(row)
 
@@ -538,7 +544,17 @@ def _parse_datetime(value: str | None) -> datetime | None:
         return None
 
 
+def _normalize_dt(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None or dt.tzinfo.utcoffset(dt) is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 def _max_datetime(left: datetime | None, right: datetime | None) -> datetime | None:
+    left = _normalize_dt(left)
+    right = _normalize_dt(right)
     if left is None:
         return right
     if right is None:

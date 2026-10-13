@@ -129,6 +129,17 @@ class TestLoraCatalogAPI:
         assert "LoRA Control Room" in response.text
         assert "/ui/assets/loras.js" in response.text
 
+    def test_ui_assets_contain_unload_support(self, client):
+        js_resp = client.get("/ui/assets/loras.js")
+        assert js_resp.status_code == 200
+        assert "unloadLiveModel" in js_resp.text
+        assert 'data-action="unload"' in js_resp.text
+        assert 'data-detail-unload=' in js_resp.text
+
+        css_resp = client.get("/ui/assets/loras.css")
+        assert css_resp.status_code == 200
+        assert ".action-button.danger" in css_resp.text
+
     def test_catalog_discovers_exports_ignores_training_checkpoints_and_surfaces_live_stats(self, client, config):
         model_id = "model-live"
         _write_export(config.checkpoints_base, f"{model_id}/sampler/export-a")
