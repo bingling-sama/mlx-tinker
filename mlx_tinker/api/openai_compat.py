@@ -16,7 +16,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from mlx_tinker.api.lora_catalog import LoraCatalogService
-from mlx_tinker.backend.inference import resolve_stop_tokens
+from mlx_tinker.backend.inference import StopConditionChecker, resolve_stop_tokens
 from mlx_tinker.backend.mlx_backend import MLXBackend
 
 logger = logging.getLogger(__name__)
@@ -535,6 +535,11 @@ def _generate_tokens(
 ):
     stop_sequences = _normalized_stop_sequences(stop) if stop is not None else []
     stop_tokens = set(resolve_stop_tokens(tokenizer, stop_strings=stop_sequences))
+    checker = StopConditionChecker(
+        stop_tokens=stop_tokens,
+        stop_strings=stop_sequences,
+        tokenizer=tokenizer,
+    )
 
     generated_tokens = []
     for token, _ in _iter_generated_tokens(
@@ -542,7 +547,7 @@ def _generate_tokens(
     ):
         token_id = token.item() if hasattr(token, "item") else int(token)
         generated_tokens.append(token_id)
-        if token_id in stop_tokens:
+        if checker.should_stop(generated_tokens):
             break
     return generated_tokens
 

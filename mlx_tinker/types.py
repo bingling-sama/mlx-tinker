@@ -98,9 +98,10 @@ class SamplingParams(BaseModel):
         if not isinstance(data, dict):
             return data
         stop = data.get("stop")
+        stop_strings = [s for s in (data.get("stop_strings") or []) if isinstance(s, str) and s]
+        stop_tokens = [t for t in (data.get("stop_tokens") or []) if isinstance(t, int)]
+
         if stop is not None:
-            stop_strings = list(data.get("stop_strings") or [])
-            stop_tokens = list(data.get("stop_tokens") or [])
             if isinstance(stop, str):
                 if stop and stop not in stop_strings:
                     stop_strings.append(stop)
@@ -115,10 +116,11 @@ class SamplingParams(BaseModel):
             elif isinstance(stop, int):
                 if stop not in stop_tokens:
                     stop_tokens.append(stop)
-            if stop_strings:
-                data["stop_strings"] = stop_strings
-            if stop_tokens:
-                data["stop_tokens"] = stop_tokens
+
+        if stop_strings:
+            data["stop_strings"] = stop_strings
+        if stop_tokens:
+            data["stop_tokens"] = stop_tokens
         return data
 
 

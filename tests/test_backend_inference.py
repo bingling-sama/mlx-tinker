@@ -653,3 +653,163 @@ class TestSample:
         seq = result.sequences[0]
         assert seq.tokens == [42, 151645]
         assert seq.stop_reason == "stop"
+
+    def test_multi_token_stop_string_generate_step(
+        self, model, monkeypatch, inference
+    ):
+        class MockTokenizer:
+            eos_token_id = 9999
+
+            def encode(self, text, add_special_tokens=False):
+                if text == "\n\nUser:":
+                    return [271, 1421, 25]
+                return [1]
+
+            def decode(self, tokens):
+                mapping = {10: " 2", 11: " +", 12: " 2", 271: "\n\n", 1421: "User", 25: ":", 99: " extra"}
+                return "".join(mapping.get(t, f"<{t}>") for t in tokens)
+
+        tok = MockTokenizer()
+
+        def fake_generate_step(*, prompt, model, max_tokens, sampler, **kwargs):
+            # Emits reasoning with double newline 271, then User (1421), then : (25), then extra
+            for token_id in [10, 11, 12, 271, 1421, 25, 99, 100]:
+                yield mx.array(token_id), mx.zeros(10)
+
+        generate_module = importlib.import_module("mlx_lm.generate")
+        monkeypatch.setattr(generate_module, "generate_step", fake_generate_step)
+        inference_module = importlib.import_module("mlx_tinker.backend.inference")
+        monkeypatch.setattr(inference_module, "_has_kv_cache_support", lambda _model: True)
+
+        request = SampleInput(
+            prompt=ModelInput(chunks=[EncodedTextChunk(tokens=[1, 2, 3])]),
+            sampling_params=SamplingParams(
+                temperature=0.0, max_tokens=64, stop_strings=["\n\nUser:"]
+            ),
+            num_samples=1,
+        )
+
+        result = inference.sample(model, tok, request)
+        assert len(result.sequences) == 1
+        seq = result.sequences[0]
+        # Must not stop at 271 (\n\n), must stop at 25 (end of \n\nUser:)
+        assert seq.tokens == [10, 11, 12, 271, 1421, 25]
+        assert seq.stop_reason == "stop"
+
+    def test_multi_token_stop_string_simple_loop(
+        self, model, monkeypatch, inference
+    ):
+        class MockTokenizer:
+            eos_token_id = 9999
+
+            def encode(self, text, add_special_tokens=False):
+                if text == "\n\nUser:":
+                    return [271, 1421, 25]
+                return [1]
+
+            def decode(self, tokens):
+                mapping = {10: " 2", 271: "\n\n", 1421: "User", 25: ":", 99: " extra"}
+                return "".join(mapping.get(t, f"<{t}>") for t in tokens)
+
+        tok = MockTokenizer()
+        tokens_to_sample = iter([10, 271, 1421, 25, 99, 100])
+        monkeypatch.setattr(
+            "mlx_tinker.backend.inference._sample_token",
+            lambda *args, **kwargs: next(tokens_to_sample),
+        )
+        inference_module = importlib.import_module("mlx_tinker.backend.inference")
+        monkeypatch.setattr(inference_module, "_has_kv_cache_support", lambda _model: False)
+
+        request = SampleInput(
+            prompt=ModelInput(chunks=[EncodedTextChunk(tokens=[1, 2, 3])]),
+            sampling_params=SamplingParams(
+                temperature=0.0, max_tokens=64, stop_strings=["\n\nUser:"]
+            ),
+            num_samples=1,
+        )
+
+        result = inference.sample(model, tok, request)
+        assert len(result.sequences) == 1
+        seq = result.sequences[0]
+        assert seq.tokens == [10, 271, 1421, 25]
+        assert seq.stop_reason == "stop"
+
+    def test_multiple_stop_strings_earliest_match(
+        self, model, monkeypatch, inference
+    ):
+        class MockTokenizer:
+            eos_token_id = 9999
+
+            def encode(self, text, add_special_tokens=False):
+                if text == "STOP_A":
+                    return [100, 101]
+                if text == "STOP_B":
+                    return [200, 201]
+                return [1]
+
+            def decode(self, tokens):
+                mapping = {10: "text", 100: "STOP_", 101: "A", 200: "STOP_", 201: "B", 99: "extra"}
+                return "".join(mapping.get(t, f"<{t}>") for t in tokens)
+
+        tok = MockTokenizer()
+        def fake_generate_step(*, prompt, model, max_tokens, sampler, **kwargs):
+            # Model emits text, then STOP_A, then STOP_B
+            for token_id in [10, 100, 101, 200, 201, 99]:
+                yield mx.array(token_id), mx.zeros(10)
+
+        generate_module = importlib.import_module("mlx_lm.generate")
+        monkeypatch.setattr(generate_module, "generate_step", fake_generate_step)
+        inference_module = importlib.import_module("mlx_tinker.backend.inference")
+        monkeypatch.setattr(inference_module, "_has_kv_cache_support", lambda _model: True)
+
+        request = SampleInput(
+            prompt=ModelInput(chunks=[EncodedTextChunk(tokens=[1, 2, 3])]),
+            sampling_params=SamplingParams(
+                temperature=0.0, max_tokens=64, stop_strings=["STOP_B", "STOP_A"]
+            ),
+            num_samples=1,
+        )
+
+        result = inference.sample(model, tok, request)
+        seq = result.sequences[0]
+        # STOP_A was completed first, so it stops after 101
+        assert seq.tokens == [10, 100, 101]
+        assert seq.stop_reason == "stop"
+
+    def test_integer_stop_tokens_and_stop_strings_coexist(
+        self, model, monkeypatch, inference
+    ):
+        class MockTokenizer:
+            eos_token_id = 9999
+
+            def encode(self, text, add_special_tokens=False):
+                if text == "STOP":
+                    return [100, 101]
+                return [1]
+
+            def decode(self, tokens):
+                return "".join(str(t) for t in tokens)
+
+        tok = MockTokenizer()
+        def fake_generate_step(*, prompt, model, max_tokens, sampler, **kwargs):
+            for token_id in [10, 77, 100, 101]:
+                yield mx.array(token_id), mx.zeros(10)
+
+        generate_module = importlib.import_module("mlx_lm.generate")
+        monkeypatch.setattr(generate_module, "generate_step", fake_generate_step)
+        inference_module = importlib.import_module("mlx_tinker.backend.inference")
+        monkeypatch.setattr(inference_module, "_has_kv_cache_support", lambda _model: True)
+
+        # Token 77 is in stop_tokens
+        request = SampleInput(
+            prompt=ModelInput(chunks=[EncodedTextChunk(tokens=[1, 2, 3])]),
+            sampling_params=SamplingParams(
+                temperature=0.0, max_tokens=64, stop_tokens=[77], stop_strings=["STOP"]
+            ),
+            num_samples=1,
+        )
+
+        result = inference.sample(model, tok, request)
+        seq = result.sequences[0]
+        assert seq.tokens == [10, 77]
+        assert seq.stop_reason == "stop"

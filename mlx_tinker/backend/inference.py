@@ -119,6 +119,87 @@ def _extract_eos_tokens(tokenizer: Any) -> list[int]:
     return []
 
 
+class StopConditionChecker:
+    """Checks token-level and string-level stop conditions during autoregressive generation."""
+
+    def __init__(
+        self,
+        stop_tokens: list[int] | tuple[int, ...] | set[int] | None = None,
+        stop_strings: list[str] | tuple[str, ...] | None = None,
+        tokenizer: Any = None,
+    ) -> None:
+        self.stop_tokens_set: set[int] = set(stop_tokens or [])
+        self.stop_strings: list[str] = [
+            s for s in (stop_strings or []) if isinstance(s, str) and s
+        ]
+        self.tokenizer = tokenizer
+        self.has_decode = (
+            tokenizer is not None
+            and hasattr(tokenizer, "decode")
+            and callable(tokenizer.decode)
+        )
+        self.stop_token_sequences: list[list[int]] = []
+        if (
+            tokenizer is not None
+            and hasattr(tokenizer, "encode")
+            and callable(tokenizer.encode)
+            and self.stop_strings
+        ):
+            for s in self.stop_strings:
+                toks = None
+                try:
+                    toks = tokenizer.encode(s, add_special_tokens=False)
+                except TypeError:
+                    try:
+                        toks = tokenizer.encode(s)
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+                if hasattr(toks, "tolist"):
+                    toks = toks.tolist()
+                elif toks is not None and not isinstance(toks, list):
+                    try:
+                        toks = list(toks)
+                    except Exception:
+                        toks = None
+                if toks:
+                    try:
+                        int_toks = [int(t) for t in toks]
+                        self.stop_token_sequences.append(int_toks)
+                    except (ValueError, TypeError):
+                        pass
+
+    def should_stop(self, generated_tokens: list[int]) -> bool:
+        """Return True if any stop condition is triggered."""
+        if not generated_tokens:
+            return False
+
+        # 1. Exact token ID match for the latest token
+        if generated_tokens[-1] in self.stop_tokens_set:
+            return True
+
+        if not self.stop_strings:
+            return False
+
+        # 2. Token sequence suffix match (handles multi-token sequences directly)
+        for seq in self.stop_token_sequences:
+            if len(generated_tokens) >= len(seq) and generated_tokens[-len(seq):] == seq:
+                return True
+
+        # 3. Decoded text match
+        if self.has_decode:
+            try:
+                text = self.tokenizer.decode(generated_tokens)
+                for s in self.stop_strings:
+                    if s in text:
+                        return True
+            except Exception:
+                pass
+
+        return False
+
+
 def resolve_stop_tokens(
     tokenizer: Any,
     stop_tokens: list[int] | tuple[int, ...] | set[int] | None = None,
@@ -272,11 +353,56 @@ class InferenceBackend:
                 flat_prompts.append(list(prompt_tokens))
             request_slices.append((start, len(flat_prompts)))
 
-        sequences = self._sample_prompt_batch(model, flat_prompts, sp)
+        sequences = self._sample_prompt_batch(model, flat_prompts, sp, tokenizer=tokenizer)
         outputs: list[SampleOutput] = []
         for start, end in request_slices:
             outputs.append(SampleOutput(sequences=sequences[start:end], prompt_logprobs=None))
         return outputs
+
+    def _call_sample_generate_step(
+        self,
+        model: nn.Module,
+        prompt_tokens: list[int],
+        sp: SamplingParams,
+        num_samples: int,
+        namespace: str | None = None,
+        tokenizer: object | None = None,
+    ) -> list[GeneratedSequence]:
+        kwargs: dict[str, Any] = {}
+        sig = inspect.signature(self._sample_with_generate_step)
+        if "namespace" in sig.parameters:
+            kwargs["namespace"] = namespace
+        if "tokenizer" in sig.parameters:
+            kwargs["tokenizer"] = tokenizer
+        return self._sample_with_generate_step(model, prompt_tokens, sp, num_samples, **kwargs)
+
+    def _call_sample_batch_generator(
+        self,
+        model: nn.Module,
+        prompt_tokens: list[int],
+        sp: SamplingParams,
+        num_samples: int,
+        tokenizer: object | None = None,
+    ) -> list[GeneratedSequence]:
+        kwargs: dict[str, Any] = {}
+        sig = inspect.signature(self._sample_with_batch_generator)
+        if "tokenizer" in sig.parameters:
+            kwargs["tokenizer"] = tokenizer
+        return self._sample_with_batch_generator(model, prompt_tokens, sp, num_samples, **kwargs)
+
+    def _call_sample_simple(
+        self,
+        model: nn.Module,
+        prompt_tokens: list[int],
+        sp: SamplingParams,
+        num_samples: int,
+        tokenizer: object | None = None,
+    ) -> list[GeneratedSequence]:
+        kwargs: dict[str, Any] = {}
+        sig = inspect.signature(self._sample_simple)
+        if "tokenizer" in sig.parameters:
+            kwargs["tokenizer"] = tokenizer
+        return self._sample_simple(model, prompt_tokens, sp, num_samples, **kwargs)
 
     def sample(
         self,
@@ -304,34 +430,43 @@ class InferenceBackend:
         if _has_kv_cache_support(model):
             if use_batched_rollouts:
                 try:
-                    sequences = self._sample_with_batch_generator(
+                    sequences = self._call_sample_batch_generator(
                         model,
                         prompt_tokens,
                         sp,
                         request.num_samples,
+                        tokenizer=tokenizer,
                     )
                 except Exception:
                     logger.warning(
                         "batched sampling failed; falling back to sequential generation",
                         exc_info=True,
                     )
-                    sequences = self._sample_with_generate_step(
+                    sequences = self._call_sample_generate_step(
                         model,
                         prompt_tokens,
                         sp,
                         request.num_samples,
                         namespace=namespace,
+                        tokenizer=tokenizer,
                     )
             else:
-                sequences = self._sample_with_generate_step(
+                sequences = self._call_sample_generate_step(
                     model,
                     prompt_tokens,
                     sp,
                     request.num_samples,
                     namespace=namespace,
+                    tokenizer=tokenizer,
                 )
         else:
-            sequences = self._sample_simple(model, prompt_tokens, sp, request.num_samples)
+            sequences = self._call_sample_simple(
+                model,
+                prompt_tokens,
+                sp,
+                request.num_samples,
+                tokenizer=tokenizer,
+            )
 
         # Optionally compute prompt log probs
         prompt_lp = None
@@ -352,9 +487,16 @@ class InferenceBackend:
         model: nn.Module,
         prompts: list[list[int]],
         sp: SamplingParams,
+        tokenizer: object | None = None,
     ) -> list[GeneratedSequence]:
         """Generate one output sequence for each prompt in a prompt batch."""
         from mlx_lm.generate import BatchGenerator
+
+        checker = StopConditionChecker(
+            stop_tokens=sp.stop_tokens,
+            stop_strings=sp.stop_strings,
+            tokenizer=tokenizer,
+        )
 
         sampler = _make_mlx_sampler(sp)
         max_tokens = [sp.max_tokens] * len(prompts)
@@ -369,9 +511,10 @@ class InferenceBackend:
         by_uid = {
             uid: GeneratedSequence(stop_reason="length", tokens=[], logprobs=[]) for uid in uids
         }
+        active_uids = set(uids)
 
         try:
-            while True:
+            while active_uids:
                 if hasattr(generator, "next_generated"):
                     responses = generator.next_generated()
                 else:
@@ -383,6 +526,8 @@ class InferenceBackend:
                 if not responses:
                     break
                 for response in responses:
+                    if response.uid not in active_uids:
+                        continue
                     token_id = int(response.token)
                     sequence = by_uid[response.uid]
                     sequence.tokens.append(token_id)
@@ -392,6 +537,15 @@ class InferenceBackend:
                         sequence.logprobs.append(0.0)
                     if response.finish_reason is not None:
                         sequence.stop_reason = response.finish_reason
+                        active_uids.discard(response.uid)
+                    elif checker.should_stop(sequence.tokens):
+                        sequence.stop_reason = "stop"
+                        active_uids.discard(response.uid)
+                        if hasattr(generator, "remove"):
+                            try:
+                                generator.remove([response.uid])
+                            except Exception:
+                                pass
         finally:
             generator.close()
 
@@ -403,10 +557,11 @@ class InferenceBackend:
         prompt_tokens: list[int],
         sp: SamplingParams,
         num_samples: int,
+        tokenizer: object | None = None,
     ) -> list[GeneratedSequence]:
         """Batch identical prompts to avoid repeated prefill per rollout."""
         prompts = [list(prompt_tokens) for _ in range(num_samples)]
-        return self._sample_prompt_batch(model, prompts, sp)
+        return self._sample_prompt_batch(model, prompts, sp, tokenizer=tokenizer)
 
     def _sample_with_generate_step(
         self,
@@ -415,6 +570,7 @@ class InferenceBackend:
         sp: SamplingParams,
         num_samples: int,
         namespace: str | None = None,
+        tokenizer: object | None = None,
     ) -> list[GeneratedSequence]:
         """Use mlx-lm's generate_step for models with KV cache."""
         from mlx_lm.generate import generate_step
@@ -423,12 +579,16 @@ class InferenceBackend:
         sequences: list[GeneratedSequence] = []
 
         for _ in range(num_samples):
+            checker = StopConditionChecker(
+                stop_tokens=sp.stop_tokens,
+                stop_strings=sp.stop_strings,
+                tokenizer=tokenizer,
+            )
             generated_tokens: list[int] = []
             generated_logprobs: list[float] = []
             prompt_cache, prompt_tail = self._prepare_prompt_cache(model, prompt_tokens, namespace)
             prompt_array = mx.array(prompt_tail)
             saved_chunk_lengths: set[int] = set()
-            stop_tokens_set = set(sp.stop_tokens or [])
 
             for token, logprobs in self._iter_generate_step(
                 generate_step,
@@ -452,7 +612,7 @@ class InferenceBackend:
                     saved_chunk_lengths,
                 )
 
-                if stop_tokens_set and token_id in stop_tokens_set:
+                if checker.should_stop(generated_tokens):
                     sequences.append(
                         GeneratedSequence(
                             stop_reason="stop",
@@ -623,15 +783,20 @@ class InferenceBackend:
         prompt_tokens: list[int],
         sp: SamplingParams,
         num_samples: int,
+        tokenizer: object | None = None,
     ) -> list[GeneratedSequence]:
         """Simple autoregressive generation without KV cache."""
         sequences: list[GeneratedSequence] = []
 
         for _ in range(num_samples):
+            checker = StopConditionChecker(
+                stop_tokens=sp.stop_tokens,
+                stop_strings=sp.stop_strings,
+                tokenizer=tokenizer,
+            )
             generated_tokens: list[int] = []
             generated_logprobs: list[float] = []
             current_tokens = list(prompt_tokens)
-            stop_tokens_set = set(sp.stop_tokens or [])
 
             for _ in range(sp.max_tokens):
                 input_ids = mx.array(current_tokens)[None, :]
@@ -650,7 +815,7 @@ class InferenceBackend:
                 generated_logprobs.append(token_logprob)
                 current_tokens.append(token_id)
 
-                if stop_tokens_set and token_id in stop_tokens_set:
+                if checker.should_stop(generated_tokens):
                     sequences.append(
                         GeneratedSequence(
                             stop_reason="stop",
