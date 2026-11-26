@@ -29,8 +29,12 @@ def main() -> None:
     parser.add_argument("--lora-alpha", type=float, default=32.0, help="Default LoRA alpha")
     parser.add_argument("--max-batch-size", type=int, default=8, help="Max batch size")
     parser.add_argument("--cycle-ms", type=int, default=100, help="Engine cycle time in ms")
-    parser.add_argument("--kv-cache-bits", type=int, default=4, help="KV cache quantization bits (0=disabled)")
-    parser.add_argument("--kv-cache-group-size", type=int, default=64, help="KV cache quantization group size")
+    parser.add_argument(
+        "--kv-cache-bits", type=int, default=4, help="KV cache quantization bits (0=disabled)"
+    )
+    parser.add_argument(
+        "--kv-cache-group-size", type=int, default=64, help="KV cache quantization group size"
+    )
     parser.add_argument(
         "--quantized-kv-start",
         type=int,
@@ -43,8 +47,16 @@ def main() -> None:
         default=2.0,
         help="Disk budget for transcript prefix caching in GB (0=disabled)",
     )
+    parser.add_argument(
+        "--metal-memory-limit-gib",
+        type=int,
+        default=96,
+        help="MLX allocation limit in GiB (default: %(default)s)",
+    )
     parser.add_argument("--log-level", default="INFO", help="Log level")
     args = parser.parse_args()
+    if args.metal_memory_limit_gib <= 0:
+        parser.error("--metal-memory-limit-gib must be positive")
 
     logging.basicConfig(
         level=getattr(logging, args.log_level.upper()),
@@ -68,12 +80,11 @@ def main() -> None:
         prefix_cache_disk_limit_gb=args.prefix_cache_disk_limit_gb,
     )
 
-    # Set Metal memory limit to leave headroom for the system
     import mlx.core as mx
-    mx.set_memory_limit(20 * 1024**3)  # 20GB
 
     from mlx_tinker.api.server import create_app
 
+    mx.set_memory_limit(args.metal_memory_limit_gib * 1024**3)
     app = create_app(config)
     uvicorn.run(app, host=config.host, port=config.port)
 
