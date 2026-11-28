@@ -2,7 +2,7 @@
   {
     "table_id": "1-2618152-1",
     "question": "The episode with the original air date January 6, 1999, has what production code?",
-    "sql": "SELECT Production code FROM table WHERE Original air date = 'January 6, 1999'",
+    "sql": "SELECT \"Production code\" FROM table WHERE \"Original air date\" = 'January 6, 1999'",
     "columns": [
       "No. in series",
       "No. in season",
@@ -90,7 +90,7 @@
   {
     "table_id": "1-11964047-5",
     "question": "what's the\u00a0score\u00a0where\u00a0record\u00a0is 0\u20132",
-    "sql": "SELECT Score FROM table WHERE Record = '0\u20132'",
+    "sql": "SELECT \"Score\" FROM table WHERE \"Record\" = '0\u20132'",
     "columns": [
       "#",
       "Date",
@@ -196,7 +196,7 @@
   {
     "table_id": "2-17371250-13",
     "question": "What is the college/junior team of player tyler myers, who has a pick less than 44?",
-    "sql": "SELECT College/Junior Team FROM table WHERE Pick < 44 AND Player = 'tyler myers'",
+    "sql": "SELECT \"College/Junior Team\" FROM table WHERE \"Pick\" < 44 AND \"Player\" = 'tyler myers'",
     "columns": [
       "Round",
       "Pick",
@@ -275,7 +275,7 @@
   {
     "table_id": "2-17562992-3",
     "question": "what is the game when on november 27?",
-    "sql": "SELECT SUM(Game) FROM table WHERE November = 27",
+    "sql": "SELECT SUM(\"Game\") FROM table WHERE \"November\" = 27",
     "columns": [
       "Game",
       "November",
@@ -345,7 +345,7 @@
   {
     "table_id": "2-107642-1",
     "question": "What is the percentage of Tukunga when La Crescenta-Montrose is 28%?",
-    "sql": "SELECT Tujunga FROM table WHERE La Crescenta- Montrose = '28%'",
+    "sql": "SELECT \"Tujunga\" FROM table WHERE \"La Crescenta- Montrose\" = '28%'",
     "columns": [
       "Tujunga",
       "La Crescenta- Montrose",
@@ -415,7 +415,7 @@
   {
     "table_id": "2-18283614-1",
     "question": "What Position has a Time of 20.66?",
-    "sql": "SELECT Position FROM table WHERE Time = 20.66",
+    "sql": "SELECT \"Position\" FROM table WHERE \"Time\" = 20.66",
     "columns": [
       "Year",
       "Competition",
@@ -494,7 +494,7 @@
   {
     "table_id": "2-16768514-21",
     "question": "What is the lowest Long, when Name is Kass, Rob, and when Avg/g is less than -0.30000000000000004?",
-    "sql": "SELECT MIN(Long) FROM table WHERE Name = 'kass, rob' AND Avg/g < -0.30000000000000004",
+    "sql": "SELECT MIN(\"Long\") FROM table WHERE \"Name\" = 'kass, rob' AND \"Avg/g\" < -0.30000000000000004",
     "columns": [
       "Name",
       "Gain",
@@ -564,7 +564,7 @@
   {
     "table_id": "2-1795208-8",
     "question": "What was Shaun Murphy's outcome in the Premier League Snooker championship held before 2010?",
-    "sql": "SELECT Outcome FROM table WHERE Championship = 'premier league snooker' AND Year < 2010",
+    "sql": "SELECT \"Outcome\" FROM table WHERE \"Championship\" = 'premier league snooker' AND \"Year\" < 2010",
     "columns": [
       "Outcome",
       "Year",
@@ -634,7 +634,7 @@
   {
     "table_id": "2-16405998-1",
     "question": "Which venue hosted the Gridiron Development Football League?",
-    "sql": "SELECT Venue FROM table WHERE League = 'gridiron development football league'",
+    "sql": "SELECT \"Venue\" FROM table WHERE \"League\" = 'gridiron development football league'",
     "columns": [
       "Club",
       "City",
@@ -704,7 +704,7 @@
   {
     "table_id": "2-17264629-1",
     "question": "What is the average tonnage of the ship named proletarij?",
-    "sql": "SELECT AVG(Tonnage) FROM table WHERE Name of ship = 'proletarij'",
+    "sql": "SELECT AVG(\"Tonnage\") FROM table WHERE \"Name of ship\" = 'proletarij'",
     "columns": [
       "Date",
       "Name of ship",
@@ -760,7 +760,7 @@
   {
     "table_id": "1-11884814-3",
     "question": "What was the interview score for Hawaii?",
-    "sql": "SELECT Interview FROM table WHERE Country = 'Hawaii'",
+    "sql": "SELECT \"Interview\" FROM table WHERE \"Country\" = 'Hawaii'",
     "columns": [
       "Country",
       "Interview",
@@ -830,7 +830,7 @@
   {
     "table_id": "2-18624168-2",
     "question": "What is the City with an IATA of MUC?",
-    "sql": "SELECT City FROM table WHERE IATA = 'muc'",
+    "sql": "SELECT \"City\" FROM table WHERE \"IATA\" = 'muc'",
     "columns": [
       "City",
       "Country",
@@ -900,7 +900,7 @@
   {
     "table_id": "1-1341604-10",
     "question": "what's the\u00a0result\u00a0with\u00a0district being florida 7",
-    "sql": "SELECT Result FROM table WHERE District = 'Florida 7'",
+    "sql": "SELECT \"Result\" FROM table WHERE \"District\" = 'Florida 7'",
     "columns": [
       "District",
       "Incumbent",
@@ -979,7 +979,7 @@
   {
     "table_id": "2-15125204-1",
     "question": "What was the polling firm with others of 1%?",
-    "sql": "SELECT Polling Firm FROM table WHERE Others = '1%'",
+    "sql": "SELECT \"Polling Firm\" FROM table WHERE \"Others\" = '1%'",
     "columns": [
       "Polling Firm",
       "Date",
@@ -1067,7 +1067,7 @@
   {
     "table_id": "2-18750429-4",
     "question": "Which tournament had a partner of Erika Sema?",
-    "sql": "SELECT Tournament FROM table WHERE Partner = 'erika sema'",
+    "sql": "SELECT \"Tournament\" FROM table WHERE \"Partner\" = 'erika sema'",
     "columns": [
       "Outcome",
       "Date",
@@ -1155,7 +1155,7 @@
   {
     "table_id": "2-1637041-2",
     "question": "How many wins for average start less than 25?",
-    "sql": "SELECT COUNT(Wins) FROM table WHERE Avg. Start < 25",
+    "sql": "SELECT COUNT(\"Wins\") FROM table WHERE \"Avg. Start\" < 25",
     "columns": [
       "Year",
       "Starts",
@@ -1252,7 +1252,7 @@
   {
     "table_id": "2-10790510-17",
     "question": "When Melbourne was the Away team, what was their score?",
-    "sql": "SELECT Away team score FROM table WHERE Away team = 'melbourne'",
+    "sql": "SELECT \"Away team score\" FROM table WHERE \"Away team\" = 'melbourne'",
     "columns": [
       "Home team",
       "Home team score",
@@ -1322,7 +1322,7 @@
   {
     "table_id": "2-10084187-2",
     "question": "What is the average Regional Finals score when the record is 3-2 and there are more than 3 bids?",
-    "sql": "SELECT AVG(Regional Finals) FROM table WHERE Record = '3-2' AND # of Bids > 3",
+    "sql": "SELECT AVG(\"Regional Finals\") FROM table WHERE \"Record\" = '3-2' AND \"# of Bids\" > 3",
     "columns": [
       "Conference",
       "# of Bids",
@@ -1371,7 +1371,7 @@
   {
     "table_id": "2-17702976-1",
     "question": "What Venue has a Past Season of 2nd?",
-    "sql": "SELECT Venue FROM table WHERE Past Season = '2nd'",
+    "sql": "SELECT \"Venue\" FROM table WHERE \"Past Season\" = '2nd'",
     "columns": [
       "Team",
       "City",
@@ -1459,7 +1459,7 @@
   {
     "table_id": "2-18394791-5",
     "question": "What driver had a total time of 16:58?",
-    "sql": "SELECT Driver FROM table WHERE Total Time = '16:58'",
+    "sql": "SELECT \"Driver\" FROM table WHERE \"Total Time\" = '16:58'",
     "columns": [
       "Driver",
       "Navigator",
@@ -1520,7 +1520,7 @@
   {
     "table_id": "1-16066063-1",
     "question": "In 2011, which city is listed first along the route that had 7.6+ million passengers?",
-    "sql": "SELECT City 1 FROM table WHERE 2011 Passengers (in millions) = '7.6+'",
+    "sql": "SELECT \"City 1\" FROM table WHERE \"2011 Passengers (in millions)\" = '7.6+'",
     "columns": [
       "Rank",
       "City 1",
@@ -1599,7 +1599,7 @@
   {
     "table_id": "2-15302438-2",
     "question": "Which Record has a Home of edmonton oilers, and a Score of 3\u20136?",
-    "sql": "SELECT Record FROM table WHERE Home = 'edmonton oilers' AND Score = '3\u20136'",
+    "sql": "SELECT \"Record\" FROM table WHERE \"Home\" = 'edmonton oilers' AND \"Score\" = '3\u20136'",
     "columns": [
       "Date",
       "Visitor",
@@ -1669,7 +1669,7 @@
   {
     "table_id": "1-21821014-1",
     "question": "What is the installation date for the Delta Chapter?",
-    "sql": "SELECT Installation Date FROM table WHERE Chapter = 'Delta'",
+    "sql": "SELECT \"Installation Date\" FROM table WHERE \"Chapter\" = 'Delta'",
     "columns": [
       "Chapter",
       "Installation Date",
@@ -1739,7 +1739,7 @@
   {
     "table_id": "2-16982973-1",
     "question": "Which Opponent has a Result of w 19\u201310?",
-    "sql": "SELECT Opponent FROM table WHERE Result = 'w 19\u201310'",
+    "sql": "SELECT \"Opponent\" FROM table WHERE \"Result\" = 'w 19\u201310'",
     "columns": [
       "Week",
       "Date",
@@ -1809,7 +1809,7 @@
   {
     "table_id": "2-12097215-2",
     "question": "What is the highest number of loss with a 7 position and more than 45 goals?",
-    "sql": "SELECT MAX(Losses) FROM table WHERE Position = 7 AND Goals for > 45",
+    "sql": "SELECT MAX(\"Losses\") FROM table WHERE \"Position\" = 7 AND \"Goals for\" > 45",
     "columns": [
       "Position",
       "Club",
@@ -1924,7 +1924,7 @@
   {
     "table_id": "2-15638491-2",
     "question": "Which Loera has a Source of surveyusa, and a Date of may 16\u2013may 18, 2008?",
-    "sql": "SELECT Loera FROM table WHERE Source = 'surveyusa' AND Date = 'may 16\u2013may 18, 2008'",
+    "sql": "SELECT \"Loera\" FROM table WHERE \"Source\" = 'surveyusa' AND \"Date\" = 'may 16\u2013may 18, 2008'",
     "columns": [
       "Source",
       "Date",
@@ -1997,7 +1997,7 @@
   {
     "table_id": "1-12104319-1",
     "question": "What are the womens singles of naoko fukuman kurumi yonao?",
-    "sql": "SELECT Womens singles FROM table WHERE Womens doubles = 'Naoko Fukuman Kurumi Yonao'",
+    "sql": "SELECT \"Womens singles\" FROM table WHERE \"Womens doubles\" = 'Naoko Fukuman Kurumi Yonao'",
     "columns": [
       "Year",
       "Mens singles",
@@ -2076,7 +2076,7 @@
   {
     "table_id": "1-157826-1",
     "question": "What are the cities/towns located in the municipality of Horten?",
-    "sql": "SELECT City/town FROM table WHERE Municipality = 'Horten'",
+    "sql": "SELECT \"City/town\" FROM table WHERE \"Municipality\" = 'Horten'",
     "columns": [
       "City/town",
       "Municipality",
@@ -2146,7 +2146,7 @@
   {
     "table_id": "2-10966872-6",
     "question": "What record was set by walter brennan before 1941?",
-    "sql": "SELECT Record Set FROM table WHERE Actor = 'walter brennan' AND Year < 1941",
+    "sql": "SELECT \"Record Set\" FROM table WHERE \"Actor\" = 'walter brennan' AND \"Year\" < 1941",
     "columns": [
       "Superlative",
       "Actor",
@@ -2216,7 +2216,7 @@
   {
     "table_id": "2-15859432-4",
     "question": "How many spikes have 28.09.1981 as the date of birth, with a block greater than 318?",
-    "sql": "SELECT SUM(Spike) FROM table WHERE Date of Birth = '28.09.1981' AND Block > 318",
+    "sql": "SELECT SUM(\"Spike\") FROM table WHERE \"Date of Birth\" = '28.09.1981' AND \"Block\" > 318",
     "columns": [
       "Name",
       "Date of Birth",
@@ -2295,7 +2295,7 @@
   {
     "table_id": "2-15696579-1",
     "question": "What is the Score when the winner was suntory sungoliath, and the number attendance was n/a?",
-    "sql": "SELECT Score FROM table WHERE Winner = 'suntory sungoliath' AND Attendance = 'n/a'",
+    "sql": "SELECT \"Score\" FROM table WHERE \"Winner\" = 'suntory sungoliath' AND \"Attendance\" = 'n/a'",
     "columns": [
       "Title",
       "Season",
@@ -2383,7 +2383,7 @@
   {
     "table_id": "2-18569011-13",
     "question": "How much Time has a Reaction of 0.155, and an Athlete of kristof beyens, and a Rank smaller than 3?",
-    "sql": "SELECT COUNT(Time) FROM table WHERE React = 0.155 AND Athlete = 'kristof beyens' AND Rank < 3",
+    "sql": "SELECT COUNT(\"Time\") FROM table WHERE \"React\" = 0.155 AND \"Athlete\" = 'kristof beyens' AND \"Rank\" < 3",
     "columns": [
       "Rank",
       "Lane",
@@ -2462,7 +2462,7 @@
   {
     "table_id": "2-17430068-1",
     "question": "what is the club that was founded before 2007, joined prsl in 2008 and the stadium is yldefonso sol\u00e1 morales stadium?",
-    "sql": "SELECT Club FROM table WHERE Founded < 2007 AND Joined PRSL = 2008 AND Stadium = 'yldefonso sol\u00e1 morales stadium'",
+    "sql": "SELECT \"Club\" FROM table WHERE \"Founded\" < 2007 AND \"Joined PRSL\" = 2008 AND \"Stadium\" = 'yldefonso sol\u00e1 morales stadium'",
     "columns": [
       "Club",
       "Home city",
@@ -2518,7 +2518,7 @@
   {
     "table_id": "1-29202276-2",
     "question": "What is the train number when the time is 10:38?",
-    "sql": "SELECT MAX(Train number) FROM table WHERE Time = '10:38'",
+    "sql": "SELECT MAX(\"Train number\") FROM table WHERE \"Time\" = '10:38'",
     "columns": [
       "Sl. No.",
       "Train number",
@@ -2615,7 +2615,7 @@
   {
     "table_id": "1-14181578-1",
     "question": "what's the\u00a0w-l-d\u00a0with\u00a0position\u00a0being 1",
-    "sql": "SELECT W-L-D FROM table WHERE Position = 1",
+    "sql": "SELECT \"W-L-D\" FROM table WHERE \"Position\" = 1",
     "columns": [
       "Position",
       "Club (City/Town)",
@@ -2694,7 +2694,7 @@
   {
     "table_id": "2-14902507-2",
     "question": "WHich Studio host has a Year of 2003-04?",
-    "sql": "SELECT Studio host FROM table WHERE Year = '2003-04'",
+    "sql": "SELECT \"Studio host\" FROM table WHERE \"Year\" = '2003-04'",
     "columns": [
       "Year",
       "Channel",
@@ -2782,7 +2782,7 @@
   {
     "table_id": "1-1160161-12",
     "question": "What is the allied target code of the group that targetted ghent/sint-denijs-westrem?",
-    "sql": "SELECT Target Code (Allied) FROM table WHERE Target = 'Ghent/Sint-Denijs-Westrem'",
+    "sql": "SELECT \"Target Code (Allied)\" FROM table WHERE \"Target\" = 'Ghent/Sint-Denijs-Westrem'",
     "columns": [
       "Target",
       "Target Code (Allied)",
@@ -2852,7 +2852,7 @@
   {
     "table_id": "2-17503189-1",
     "question": "Can you tell me the highest Capacity that has the Team of torpedo?",
-    "sql": "SELECT MAX(Capacity) FROM table WHERE Team = 'torpedo'",
+    "sql": "SELECT MAX(\"Capacity\") FROM table WHERE \"Team\" = 'torpedo'",
     "columns": [
       "Team",
       "Location",
@@ -2922,7 +2922,7 @@
   {
     "table_id": "2-17185248-1",
     "question": "What is the 2008 for the 2009 ch our charming lady?",
-    "sql": "SELECT 2008 FROM table WHERE 2009 = 'ch our charming lady'",
+    "sql": "SELECT \"2008\" FROM table WHERE \"2009\" = 'ch our charming lady'",
     "columns": [
       "Year",
       "2009",
@@ -3009,7 +3009,7 @@
   {
     "table_id": "1-11960407-5",
     "question": "What is the date of Game 50?",
-    "sql": "SELECT Date FROM table WHERE Game = 50",
+    "sql": "SELECT \"Date\" FROM table WHERE \"Game\" = 50",
     "columns": [
       "Game",
       "Date",
@@ -3115,7 +3115,7 @@
   {
     "table_id": "2-12535878-1",
     "question": "Who was the opponent after week 9 with an attendance of 44,020?",
-    "sql": "SELECT Opponent FROM table WHERE Week > 9 AND Attendance = '44,020'",
+    "sql": "SELECT \"Opponent\" FROM table WHERE \"Week\" > 9 AND \"Attendance\" = '44,020'",
     "columns": [
       "Week",
       "Date",
@@ -3185,7 +3185,7 @@
   {
     "table_id": "2-11621943-4",
     "question": "In total, how much did the United States player George Archer earn with Wins lower than 24 and a rank that was higher than 5?",
-    "sql": "SELECT COUNT(Earnings( $ )) FROM table WHERE Country = 'united states' AND Wins < 24 AND Player = 'george archer' AND Rank > 5",
+    "sql": "SELECT COUNT(\"Earnings( $ )\") FROM table WHERE \"Country\" = 'united states' AND \"Wins\" < 24 AND \"Player\" = 'george archer' AND \"Rank\" > 5",
     "columns": [
       "Rank",
       "Player",
@@ -3234,7 +3234,7 @@
   {
     "table_id": "2-18652198-1",
     "question": "Which player is from Ohio State College?",
-    "sql": "SELECT Player FROM table WHERE College = 'ohio state'",
+    "sql": "SELECT \"Player\" FROM table WHERE \"College\" = 'ohio state'",
     "columns": [
       "Pick",
       "Team",
@@ -3304,7 +3304,7 @@
   {
     "table_id": "1-29085880-1",
     "question": "Which episode number saw 1.312 million U.S. Wviewers?",
-    "sql": "SELECT No. FROM table WHERE U.S. viewers (million) = 1.312",
+    "sql": "SELECT \"No.\" FROM table WHERE \"U.S. viewers (million)\" = '1.312'",
     "columns": [
       "No.",
       "Title",
@@ -3383,7 +3383,7 @@
   {
     "table_id": "1-11214772-2",
     "question": "Where was the final game played in 2007",
-    "sql": "SELECT Location FROM table WHERE Year = 2007",
+    "sql": "SELECT \"Location\" FROM table WHERE \"Year\" = 2007",
     "columns": [
       "Year",
       "Champion",
@@ -3444,7 +3444,7 @@
   {
     "table_id": "2-18279844-2",
     "question": "What Circuit has a Date of 25 july?",
-    "sql": "SELECT Circuit FROM table WHERE Date = '25 july'",
+    "sql": "SELECT \"Circuit\" FROM table WHERE \"Date\" = '25 july'",
     "columns": [
       "Name",
       "Circuit",
@@ -3523,7 +3523,7 @@
   {
     "table_id": "2-1123297-2",
     "question": "What is the time/retired with 60 laps and a grid 19?",
-    "sql": "SELECT Time/Retired FROM table WHERE Laps = 60 AND Grid = 19",
+    "sql": "SELECT \"Time/Retired\" FROM table WHERE \"Laps\" = 60 AND \"Grid\" = 19",
     "columns": [
       "Driver",
       "Constructor",
@@ -3593,7 +3593,7 @@
   {
     "table_id": "2-11636955-11",
     "question": "How many reg GP for rick vaive in round 1?",
-    "sql": "SELECT SUM(Reg GP) FROM table WHERE Player = 'rick vaive' AND Rd # < 1",
+    "sql": "SELECT SUM(\"Reg GP\") FROM table WHERE \"Player\" = 'rick vaive' AND \"Rd #\" < 1",
     "columns": [
       "Rd #",
       "Pick #",
@@ -3656,7 +3656,7 @@
   {
     "table_id": "1-2669287-1",
     "question": "How many seasons was the rank equal to #50?",
-    "sql": "SELECT COUNT(Season) FROM table WHERE Rank = '#50'",
+    "sql": "SELECT COUNT(\"Season\") FROM table WHERE \"Rank\" = '#50'",
     "columns": [
       "Season",
       "Episodes",
@@ -3733,7 +3733,7 @@
   {
     "table_id": "1-22815568-2",
     "question": "Which county had a 3.6% unemployment rate?",
-    "sql": "SELECT County FROM table WHERE Unemployment Rate = '3.6%'",
+    "sql": "SELECT \"County\" FROM table WHERE \"Unemployment Rate\" = '3.6%'",
     "columns": [
       "County",
       "Population",
@@ -3812,7 +3812,7 @@
   {
     "table_id": "1-160510-1",
     "question": "The hanja \u5c19\u5dde is for what capital?",
-    "sql": "SELECT Capital FROM table WHERE Hanja = '\u5c19\u5dde'",
+    "sql": "SELECT \"Capital\" FROM table WHERE \"Hanja\" = '\u5c19\u5dde'",
     "columns": [
       "Former kingdom",
       "Province",
@@ -3891,7 +3891,7 @@
   {
     "table_id": "2-1404984-1",
     "question": "Call sign of k33ln-ld, and a Virtual channel of 33.5 is what network?",
-    "sql": "SELECT Network FROM table WHERE Call sign = 'k33ln-ld' AND Virtual channel = 33.5",
+    "sql": "SELECT \"Network\" FROM table WHERE \"Call sign\" = 'k33ln-ld' AND \"Virtual channel\" = '33.5'",
     "columns": [
       "Call sign",
       "Analog channel",
@@ -3970,7 +3970,7 @@
   {
     "table_id": "2-17323912-2",
     "question": "What is the highest Points+ number when the Points- number is larger than 1385, a Sets+ number smaller than 37 and a Sets- number larger than 41?",
-    "sql": "SELECT MAX(Points+) FROM table WHERE Points\u2013 > 1385 AND Sets+ < 37 AND Sets\u2013 > 41",
+    "sql": "SELECT MAX(\"Points+\") FROM table WHERE \"Points\u2013\" > 1385 AND \"Sets+\" < 37 AND \"Sets\u2013\" > 41",
     "columns": [
       "Team",
       "Sets+",
@@ -4040,7 +4040,7 @@
   {
     "table_id": "2-1851722-51",
     "question": "What's the platform that has Rockstar Games as the developer?",
-    "sql": "SELECT Platform(s) FROM table WHERE Developer(s) = 'rockstar games'",
+    "sql": "SELECT \"Platform(s)\" FROM table WHERE \"Developer(s)\" = 'rockstar games'",
     "columns": [
       "Year",
       "Game",
@@ -4110,7 +4110,7 @@
   {
     "table_id": "2-10600299-2",
     "question": "What team does jan heylen race for?",
-    "sql": "SELECT Team FROM table WHERE Driver = 'jan heylen'",
+    "sql": "SELECT \"Team\" FROM table WHERE \"Driver\" = 'jan heylen'",
     "columns": [
       "Driver",
       "Team",
@@ -4189,7 +4189,7 @@
   {
     "table_id": "1-12784134-24",
     "question": "Name the perfect stem for jo",
-    "sql": "SELECT COUNT(Perfect stem) FROM table WHERE Short stem = 'jo'",
+    "sql": "SELECT COUNT(\"Perfect stem\") FROM table WHERE \"Short stem\" = 'jo'",
     "columns": [
       "Perfect stem",
       "Future stem",
@@ -4259,7 +4259,7 @@
   {
     "table_id": "2-16299790-3",
     "question": "What is the highest to par that is less than 153",
-    "sql": "SELECT MAX(To par) FROM table WHERE Total < 153",
+    "sql": "SELECT MAX(\"To par\") FROM table WHERE \"Total\" < 153",
     "columns": [
       "Player",
       "Country",
@@ -4308,7 +4308,7 @@
   {
     "table_id": "2-11965481-11",
     "question": "What is the Series with a High rebounds with gasol (10)?",
-    "sql": "SELECT Series FROM table WHERE High rebounds = 'gasol (10)'",
+    "sql": "SELECT \"Series\" FROM table WHERE \"High rebounds\" = 'gasol (10)'",
     "columns": [
       "Game",
       "Date",
@@ -4392,7 +4392,7 @@
   {
     "table_id": "2-17608926-6",
     "question": "Can you tell me the total number of Wins that has the Draws larger than 0, and the Points of 11?",
-    "sql": "SELECT COUNT(Wins) FROM table WHERE Draws > 0 AND Points = 11",
+    "sql": "SELECT COUNT(\"Wins\") FROM table WHERE \"Draws\" > 0 AND \"Points\" = 11",
     "columns": [
       "Position",
       "Played",
@@ -4476,7 +4476,7 @@
   {
     "table_id": "2-17993994-10",
     "question": "What is the week 1 with candice hunnicutt in week 3?",
-    "sql": "SELECT Week 1 FROM table WHERE Week 3 = 'candice hunnicutt'",
+    "sql": "SELECT \"Week 1\" FROM table WHERE \"Week 3\" = 'candice hunnicutt'",
     "columns": [
       "Week 1",
       "Week 2",
@@ -4546,7 +4546,7 @@
   {
     "table_id": "2-18621456-22",
     "question": "What is the highest Legs Lost with a 180s larger than 1, a 100+ of 53, and played is smaller than 4?",
-    "sql": "SELECT MAX(Legs Lost) FROM table WHERE 180s > 1 AND 100+ = 53 AND Played < 4",
+    "sql": "SELECT MAX(\"Legs Lost\") FROM table WHERE \"180s\" > 1 AND \"100+\" = 53 AND \"Played\" < 4",
     "columns": [
       "Player",
       "Played",
@@ -4652,7 +4652,7 @@
   {
     "table_id": "2-12420066-1",
     "question": "How many gold are a rank 1 and larger than 16?",
-    "sql": "SELECT COUNT(Gold) FROM table WHERE Rank = 1 AND Total > 16",
+    "sql": "SELECT COUNT(\"Gold\") FROM table WHERE \"Rank\" = '1' AND \"Total\" > 16",
     "columns": [
       "Rank",
       "Gold",
@@ -4715,7 +4715,7 @@
   {
     "table_id": "2-15400315-1",
     "question": "What is the total number of Bronze when gold is more than 1 and nation is total?",
-    "sql": "SELECT COUNT(Bronze) FROM table WHERE Gold > 1 AND Nation = 'total'",
+    "sql": "SELECT COUNT(\"Bronze\") FROM table WHERE \"Gold\" > 1 AND \"Nation\" = 'total'",
     "columns": [
       "Rank",
       "Nation",
@@ -4794,7 +4794,7 @@
   {
     "table_id": "2-11801035-6",
     "question": "What was the date of the game that had a score of 3 \u2013 1?",
-    "sql": "SELECT Date FROM table WHERE Score = '3 \u2013 1'",
+    "sql": "SELECT \"Date\" FROM table WHERE \"Score\" = '3 \u2013 1'",
     "columns": [
       "Date",
       "Visitor",
@@ -4882,7 +4882,7 @@
   {
     "table_id": "1-15700367-2",
     "question": "Name the name for when overs bowled is 31.2",
-    "sql": "SELECT Name FROM table WHERE Overs Bowled = 31.2",
+    "sql": "SELECT \"Name\" FROM table WHERE \"Overs Bowled\" = '31.2'",
     "columns": [
       "Name",
       "Overs Bowled",
@@ -4970,7 +4970,7 @@
   {
     "table_id": "2-14385184-113",
     "question": "Which lead has Kirsty Balfour as second?",
-    "sql": "SELECT Lead FROM table WHERE Skip = 'kirsty balfour'",
+    "sql": "SELECT \"Lead\" FROM table WHERE \"Skip\" = 'kirsty balfour'",
     "columns": [
       "Nation",
       "Skip",
@@ -5026,7 +5026,7 @@
   {
     "table_id": "2-11965648-5",
     "question": "What is the name of the person born in 1909?",
-    "sql": "SELECT Name FROM table WHERE Date of Birth = 1909",
+    "sql": "SELECT \"Name\" FROM table WHERE \"Date of Birth\" = '1909'",
     "columns": [
       "Name",
       "Date of Birth",
@@ -5082,7 +5082,7 @@
   {
     "table_id": "2-14882589-1",
     "question": "What's the Game SIte with an Opponent of San Diego Chargers?",
-    "sql": "SELECT Game Site FROM table WHERE Opponent = 'san diego chargers'",
+    "sql": "SELECT \"Game Site\" FROM table WHERE \"Opponent\" = 'san diego chargers'",
     "columns": [
       "Week",
       "Date",
@@ -5179,7 +5179,7 @@
   {
     "table_id": "2-15290638-1",
     "question": "What is the group B region with a Group E region of Georgia?",
-    "sql": "SELECT Group B FROM table WHERE Group E = 'georgia'",
+    "sql": "SELECT \"Group B\" FROM table WHERE \"Group E\" = 'georgia'",
     "columns": [
       "Region",
       "Group A",
@@ -5249,7 +5249,7 @@
   {
     "table_id": "2-1881174-1",
     "question": "Which Margin has a Dist (f) larger than 10, and a Race of king george vi & queen elizabeth stakes?",
-    "sql": "SELECT Margin FROM table WHERE Dist (f) > 10 AND Race = 'king george vi & queen elizabeth stakes'",
+    "sql": "SELECT \"Margin\" FROM table WHERE \"Dist (f)\" > 10 AND \"Race\" = 'king george vi & queen elizabeth stakes'",
     "columns": [
       "Race",
       "Dist (f)",
@@ -5382,7 +5382,7 @@
   {
     "table_id": "1-1242447-1",
     "question": "What is the strongs words compounded when the english spelling is jonadab?",
-    "sql": "SELECT Strongs Words Compounded FROM table WHERE English Spelling = 'Jonadab'",
+    "sql": "SELECT \"Strongs Words Compounded\" FROM table WHERE \"English Spelling\" = 'Jonadab'",
     "columns": [
       "Strongs #",
       "Hebrew word",
@@ -5452,7 +5452,7 @@
   {
     "table_id": "2-17116064-4",
     "question": "What is the Date of the game with a Loss and Record of 7-9?",
-    "sql": "SELECT Date FROM table WHERE Result = 'loss' AND Record = '7-9'",
+    "sql": "SELECT \"Date\" FROM table WHERE \"Result\" = 'loss' AND \"Record\" = '7-9'",
     "columns": [
       "Date",
       "Opponent",
@@ -5522,7 +5522,7 @@
   {
     "table_id": "2-16518708-16",
     "question": "What is the Site when the date is 11/11/1950?",
-    "sql": "SELECT Site FROM table WHERE Date = '11/11/1950'",
+    "sql": "SELECT \"Site\" FROM table WHERE \"Date\" = '11/11/1950'",
     "columns": [
       "Date",
       "Opponent#",
@@ -5592,7 +5592,7 @@
   {
     "table_id": "2-18593648-10",
     "question": "what is the least draw when the place is higher than 4?",
-    "sql": "SELECT MIN(Draw) FROM table WHERE Place > 4",
+    "sql": "SELECT MIN(\"Draw\") FROM table WHERE \"Place\" > 4",
     "columns": [
       "Draw",
       "Artist",
@@ -5641,7 +5641,7 @@
   {
     "table_id": "2-1824778-2",
     "question": "When was the payload of Commercial Communications Satellite amc16?",
-    "sql": "SELECT Date and time( UTC ) FROM table WHERE Type of payload = 'commercial communications satellite' AND Payload = 'amc16'",
+    "sql": "SELECT \"Date and time( UTC )\" FROM table WHERE \"Type of payload\" = 'commercial communications satellite' AND \"Payload\" = 'amc16'",
     "columns": [
       "Date and time( UTC )",
       "Type",
@@ -5738,7 +5738,7 @@
   {
     "table_id": "2-1492872-2",
     "question": "What is the Almali village with the S\u00fcsk\u0259n village z\u0259rn\u0259?",
-    "sql": "SELECT Almal\u0131 (Qax) FROM table WHERE S\u00fcsk\u0259n = 'z\u0259rn\u0259'",
+    "sql": "SELECT \"Almal\u0131 (Qax)\" FROM table WHERE \"S\u00fcsk\u0259n\" = 'z\u0259rn\u0259'",
     "columns": [
       "Almal\u0131 (Qax)",
       "F\u0131st\u0131ql\u0131",
@@ -5808,7 +5808,7 @@
   {
     "table_id": "2-11691212-4",
     "question": "Which Network has 17.5 million Viewers?",
-    "sql": "SELECT Network FROM table WHERE Viewers = '17.5 million'",
+    "sql": "SELECT \"Network\" FROM table WHERE \"Viewers\" = '17.5 million'",
     "columns": [
       "Year",
       "Network",
@@ -5895,7 +5895,7 @@
   {
     "table_id": "2-11218948-1",
     "question": "What municipality has 719 people and is larger than 108.46 km2?",
-    "sql": "SELECT Regional County Municipality FROM table WHERE Area (km 2 ) > 108.46 AND Population = 719",
+    "sql": "SELECT \"Regional County Municipality\" FROM table WHERE \"Area (km 2 )\" > 108.46 AND \"Population\" = 719",
     "columns": [
       "Code",
       "Type",
@@ -5983,7 +5983,7 @@
   {
     "table_id": "2-17064796-5",
     "question": "What Game had a Score of 129\u2013105?",
-    "sql": "SELECT MIN(Game) FROM table WHERE Score = '129\u2013105'",
+    "sql": "SELECT MIN(\"Game\") FROM table WHERE \"Score\" = '129\u2013105'",
     "columns": [
       "Game",
       "Date",
@@ -6062,7 +6062,7 @@
   {
     "table_id": "2-10649583-2",
     "question": "What is the largest crowd size at a match against the Chicago Cardinals after Week 10 of the season?",
-    "sql": "SELECT MAX(Attendance) FROM table WHERE Opponent = 'chicago cardinals' AND Week > 10",
+    "sql": "SELECT MAX(\"Attendance\") FROM table WHERE \"Opponent\" = 'chicago cardinals' AND \"Week\" > 10",
     "columns": [
       "Week",
       "Date",
@@ -6132,7 +6132,7 @@
   {
     "table_id": "2-12569321-8",
     "question": "Who lost on August 27?",
-    "sql": "SELECT Loss FROM table WHERE Date = 'august 27'",
+    "sql": "SELECT \"Loss\" FROM table WHERE \"Date\" = 'august 27'",
     "columns": [
       "Date",
       "Opponent",
@@ -6220,7 +6220,7 @@
   {
     "table_id": "2-151575-1",
     "question": "Which  company's type is joint venture, and has principle activities listed as Cargo Airline and an incorporation of China?",
-    "sql": "SELECT Company FROM table WHERE Type = 'joint venture' AND Principal activities = 'cargo airline' AND Incorporated in = 'china'",
+    "sql": "SELECT \"Company\" FROM table WHERE \"Type\" = 'joint venture' AND \"Principal activities\" = 'cargo airline' AND \"Incorporated in\" = 'china'",
     "columns": [
       "Company",
       "Type",
@@ -6290,7 +6290,7 @@
   {
     "table_id": "2-10747009-3",
     "question": "Which venue hosted a home team with a score of 13.15 (93)?",
-    "sql": "SELECT Venue FROM table WHERE Home team score = '13.15 (93)'",
+    "sql": "SELECT \"Venue\" FROM table WHERE \"Home team score\" = '13.15 (93)'",
     "columns": [
       "Home team",
       "Home team score",
@@ -6360,7 +6360,7 @@
   {
     "table_id": "2-10814483-4",
     "question": "What is the most lost games for the team with a difference smaller than 86 and points of 32?",
-    "sql": "SELECT MAX(Lost) FROM table WHERE Points = 32 AND Difference < 86",
+    "sql": "SELECT MAX(\"Lost\") FROM table WHERE \"Points\" = 32 AND \"Difference\" < 86",
     "columns": [
       "Team",
       "Played",
@@ -6448,7 +6448,7 @@
   {
     "table_id": "2-12991375-18",
     "question": "How many years was the issue price $19.95?",
-    "sql": "SELECT COUNT(Year of issue) FROM table WHERE Issue price = '$19.95'",
+    "sql": "SELECT COUNT(\"Year of issue\") FROM table WHERE \"Issue price\" = '$19.95'",
     "columns": [
       "Year of issue",
       "Theme",
@@ -6504,7 +6504,7 @@
   {
     "table_id": "2-18620528-7",
     "question": "Which class had a quantity made of 20?",
-    "sql": "SELECT Class FROM table WHERE Quantity made = 20",
+    "sql": "SELECT \"Class\" FROM table WHERE \"Quantity made\" = '20'",
     "columns": [
       "Class",
       "Wheel arrangement",
@@ -6591,7 +6591,7 @@
   {
     "table_id": "2-10809271-2",
     "question": "What home team has an Away team of richmond?",
-    "sql": "SELECT Home team FROM table WHERE Away team = 'richmond'",
+    "sql": "SELECT \"Home team\" FROM table WHERE \"Away team\" = 'richmond'",
     "columns": [
       "Home team",
       "Home team score",
@@ -6661,7 +6661,7 @@
   {
     "table_id": "2-18821998-1",
     "question": "How tall is the Mountain of jbel ghat?",
-    "sql": "SELECT COUNT(Height (m)) FROM table WHERE Mountain = 'jbel ghat'",
+    "sql": "SELECT COUNT(\"Height (m)\") FROM table WHERE \"Mountain\" = 'jbel ghat'",
     "columns": [
       "Mountain",
       "Height (m)",
@@ -6731,7 +6731,7 @@
   {
     "table_id": "2-1226466-1",
     "question": "What is the entrant of a chassis maserati 250f, also has 6 points and older than year 1957?",
-    "sql": "SELECT Entrant FROM table WHERE Chassis = 'maserati 250f' AND Points = 6 AND Year < 1957",
+    "sql": "SELECT \"Entrant\" FROM table WHERE \"Chassis\" = 'maserati 250f' AND \"Points\" = '6' AND \"Year\" < 1957",
     "columns": [
       "Year",
       "Entrant",
@@ -6801,7 +6801,7 @@
   {
     "table_id": "2-17277086-3",
     "question": "When Bunky Henry placed t8, what was his To par?",
-    "sql": "SELECT To par FROM table WHERE Place = 't8' AND Player = 'bunky henry'",
+    "sql": "SELECT \"To par\" FROM table WHERE \"Place\" = 't8' AND \"Player\" = 'bunky henry'",
     "columns": [
       "Place",
       "Player",
@@ -6871,7 +6871,7 @@
   {
     "table_id": "1-23958917-1",
     "question": "Name the stacks for 1 1969 2 1995",
-    "sql": "SELECT Stacks FROM table WHERE In Service Dates = '1 1969 2 1995'",
+    "sql": "SELECT \"Stacks\" FROM table WHERE \"In Service Dates\" = '1 1969 2 1995'",
     "columns": [
       "Name",
       "Location",
@@ -6977,7 +6977,7 @@
   {
     "table_id": "2-13912739-4",
     "question": "Game smaller than 34, and a December smaller than 14, and a Score of 10 - 6 has what opponent?",
-    "sql": "SELECT Opponent FROM table WHERE Game < 34 AND December < 14 AND Score = '10 - 6'",
+    "sql": "SELECT \"Opponent\" FROM table WHERE \"Game\" < 34 AND \"December\" < 14 AND \"Score\" = '10 - 6'",
     "columns": [
       "Game",
       "December",
@@ -7047,7 +7047,7 @@
   {
     "table_id": "2-1296513-2",
     "question": "What city did an event have a prize of \u20ac288,180?",
-    "sql": "SELECT City FROM table WHERE Prize = '\u20ac288,180'",
+    "sql": "SELECT \"City\" FROM table WHERE \"Prize\" = '\u20ac288,180'",
     "columns": [
       "Date",
       "City",
@@ -7110,7 +7110,7 @@
   {
     "table_id": "1-14871601-2",
     "question": "What was the number of losses when the scored value was 25?",
-    "sql": "SELECT MAX(Losses) FROM table WHERE Scored = 25",
+    "sql": "SELECT MAX(\"Losses\") FROM table WHERE \"Scored\" = 25",
     "columns": [
       "Position",
       "Team",
@@ -7216,7 +7216,7 @@
   {
     "table_id": "1-14903841-1",
     "question": "Who are all the womens doubles for the year 2008/2009?",
-    "sql": "SELECT Womens doubles FROM table WHERE Year = '2008/2009'",
+    "sql": "SELECT \"Womens doubles\" FROM table WHERE \"Year\" = '2008/2009'",
     "columns": [
       "Year",
       "Mens singles",
@@ -7295,7 +7295,7 @@
   {
     "table_id": "2-1177737-1",
     "question": "What was relegated in the 2006 season?",
-    "sql": "SELECT Relegated FROM table WHERE Season = 2006",
+    "sql": "SELECT \"Relegated\" FROM table WHERE \"Season\" = '2006'",
     "columns": [
       "Season",
       "1st Division",
@@ -7365,7 +7365,7 @@
   {
     "table_id": "1-18733814-2",
     "question": "When 19 is the stage who is the points classification?",
-    "sql": "SELECT Points classification FROM table WHERE Stage = 19",
+    "sql": "SELECT \"Points classification\" FROM table WHERE \"Stage\" = 19",
     "columns": [
       "Stage",
       "Winner",
@@ -7444,7 +7444,7 @@
   {
     "table_id": "2-11633481-6",
     "question": "What was the date of the Mariners game when they had a record of 53\u201317?",
-    "sql": "SELECT Date FROM table WHERE Record = '53\u201317'",
+    "sql": "SELECT \"Date\" FROM table WHERE \"Record\" = '53\u201317'",
     "columns": [
       "Date",
       "Opponent",
@@ -7532,7 +7532,7 @@
   {
     "table_id": "2-11190694-12",
     "question": "what is at 10:00 when at 8:30 it is scrubs?",
-    "sql": "SELECT 10:00 FROM table WHERE 8:30 = 'scrubs'",
+    "sql": "SELECT \"10:00\" FROM table WHERE \"8:30\" = 'scrubs'",
     "columns": [
       "8:00",
       "8:30",
@@ -7602,7 +7602,7 @@
   {
     "table_id": "1-2387790-2",
     "question": "What was the average finish the year Bodine finished 3rd?",
-    "sql": "SELECT Avg. Finish FROM table WHERE Position = '3rd'",
+    "sql": "SELECT \"Avg. Finish\" FROM table WHERE \"Position\" = '3rd'",
     "columns": [
       "Year",
       "Starts",
@@ -7687,7 +7687,7 @@
   {
     "table_id": "1-14850099-18",
     "question": "What is the cardinal direction associated with Venus?",
-    "sql": "SELECT Cardinal direction FROM table WHERE Planet = 'Venus'",
+    "sql": "SELECT \"Cardinal direction\" FROM table WHERE \"Planet\" = 'Venus'",
     "columns": [
       "Cardinal direction",
       "Burmese",
@@ -7758,7 +7758,7 @@
   {
     "table_id": "1-29414946-3",
     "question": "Who was the new Santos manager?",
-    "sql": "SELECT Replaced by FROM table WHERE Team = 'Santos'",
+    "sql": "SELECT \"Replaced by\" FROM table WHERE \"Team\" = 'Santos'",
     "columns": [
       "Team",
       "Outgoing manager",
@@ -7846,7 +7846,7 @@
   {
     "table_id": "2-14519555-8",
     "question": "Which city includes Barclays Center?",
-    "sql": "SELECT City FROM table WHERE Home Arena = 'barclays center'",
+    "sql": "SELECT \"City\" FROM table WHERE \"Home Arena\" = 'barclays center'",
     "columns": [
       "Conference",
       "Division",
@@ -7916,7 +7916,7 @@
   {
     "table_id": "1-14345690-4",
     "question": "Name who was famous for finished in 9th",
-    "sql": "SELECT Famous for FROM table WHERE Finished = '9th'",
+    "sql": "SELECT \"Famous for\" FROM table WHERE \"Finished\" = '9th'",
     "columns": [
       "Celebrity",
       "Famous for",
@@ -7986,7 +7986,7 @@
   {
     "table_id": "1-18621456-22",
     "question": "Who is the player with 41 legs lost?",
-    "sql": "SELECT Player FROM table WHERE Legs Lost = 41",
+    "sql": "SELECT \"Player\" FROM table WHERE \"Legs Lost\" = 41",
     "columns": [
       "Player",
       "Played",
@@ -8092,7 +8092,7 @@
   {
     "table_id": "2-10809157-18",
     "question": "When was the game played at Lake Oval?",
-    "sql": "SELECT Date FROM table WHERE Venue = 'lake oval'",
+    "sql": "SELECT \"Date\" FROM table WHERE \"Venue\" = 'lake oval'",
     "columns": [
       "Home team",
       "Home team score",
@@ -8162,7 +8162,7 @@
   {
     "table_id": "2-11100973-6",
     "question": "what is the constituency when the swing to gain is less than 4.16, the winning party 2007 is snp and ld's place 2007 is 2nd?",
-    "sql": "SELECT Constituency FROM table WHERE Swing to gain < 4.16 AND Winning party 2007 = 'snp' AND LD's place 2007 = '2nd'",
+    "sql": "SELECT \"Constituency\" FROM table WHERE \"Swing to gain\" < 4.16 AND \"Winning party 2007\" = 'snp' AND \"LD's place 2007\" = '2nd'",
     "columns": [
       "Rank",
       "Constituency",
@@ -8217,7 +8217,7 @@
   {
     "table_id": "2-160338-1",
     "question": "What is the translation of the sign of Aquarius?",
-    "sql": "SELECT Translation FROM table WHERE Sign = 'aquarius'",
+    "sql": "SELECT \"Translation\" FROM table WHERE \"Sign\" = 'aquarius'",
     "columns": [
       "House",
       "Sign",
@@ -8287,7 +8287,7 @@
   {
     "table_id": "2-16514575-5",
     "question": "WHich Place has a To par of \u20132, and a Player of bernhard langer?",
-    "sql": "SELECT Place FROM table WHERE To par = '\u20132' AND Player = 'bernhard langer'",
+    "sql": "SELECT \"Place\" FROM table WHERE \"To par\" = '\u20132' AND \"Player\" = 'bernhard langer'",
     "columns": [
       "Place",
       "Player",
@@ -8357,7 +8357,7 @@
   {
     "table_id": "2-1290136-1",
     "question": "Which NIR number is for the tso (ex-br class 488 unit 488305) type that has a 6082 / 72605 BR number?",
-    "sql": "SELECT NIR Number FROM table WHERE Type = 'tso (ex-br class 488 unit 488305)' AND BR Number(s) = '6082 / 72605'",
+    "sql": "SELECT \"NIR Number\" FROM table WHERE \"Type\" = 'tso (ex-br class 488 unit 488305)' AND \"BR Number(s)\" = '6082 / 72605'",
     "columns": [
       "NIR Number",
       "Introduced",
@@ -8427,7 +8427,7 @@
   {
     "table_id": "1-2135222-2",
     "question": "What is the traditional form for \u5b81\u9675\u53bf?",
-    "sql": "SELECT Traditional FROM table WHERE Simplified = '\u5b81\u9675\u53bf'",
+    "sql": "SELECT \"Traditional\" FROM table WHERE \"Simplified\" = '\u5b81\u9675\u53bf'",
     "columns": [
       "English Name",
       "Simplified",
@@ -8515,7 +8515,7 @@
   {
     "table_id": "2-1122672-1",
     "question": "What is the Time/Retired of Carlos Reutemann who was driving a brabham - Alfa Romeo?",
-    "sql": "SELECT Time/Retired FROM table WHERE Constructor = 'brabham - alfa romeo' AND Driver = 'carlos reutemann'",
+    "sql": "SELECT \"Time/Retired\" FROM table WHERE \"Constructor\" = 'brabham - alfa romeo' AND \"Driver\" = 'carlos reutemann'",
     "columns": [
       "Driver",
       "Constructor",
@@ -8585,7 +8585,7 @@
   {
     "table_id": "1-24399615-3",
     "question": "How many entries are shown for viewers when the airdate was 26 november 2009?",
-    "sql": "SELECT COUNT(Viewers) FROM table WHERE Airdate = '26 November 2009'",
+    "sql": "SELECT COUNT(\"Viewers\") FROM table WHERE \"Airdate\" = '26 November 2009'",
     "columns": [
       "Episode no.",
       "Airdate",
@@ -8655,7 +8655,7 @@
   {
     "table_id": "2-12093571-1",
     "question": "What is the year joined with a Conference championships of 5, and a Nickname of wolfpack?",
-    "sql": "SELECT Joined FROM table WHERE Conference championships = 5 AND Nickname = 'wolfpack'",
+    "sql": "SELECT \"Joined\" FROM table WHERE \"Conference championships\" = 5 AND \"Nickname\" = 'wolfpack'",
     "columns": [
       "Institution",
       "City",
@@ -8726,7 +8726,7 @@
   {
     "table_id": "1-25548630-1",
     "question": "What is the least amount of podiums?",
-    "sql": "SELECT MIN(Podiums) FROM table",
+    "sql": "SELECT MIN(\"Podiums\") FROM table",
     "columns": [
       "Season",
       "Series",
@@ -8829,7 +8829,7 @@
   {
     "table_id": "2-12032893-1",
     "question": "What is the Position with a Year with freshman, and a Weight larger than 210?",
-    "sql": "SELECT Position FROM table WHERE Year = 'freshman' AND Weight > 210",
+    "sql": "SELECT \"Position\" FROM table WHERE \"Year\" = 'freshman' AND \"Weight\" > 210",
     "columns": [
       "Name",
       "Position",
@@ -8917,7 +8917,7 @@
   {
     "table_id": "2-1176486-3",
     "question": "What is the country that has a music writer of Angelo Francesco Lavagnino, written in 1969?",
-    "sql": "SELECT Country FROM table WHERE Music = 'angelo francesco lavagnino' AND Year = 1969",
+    "sql": "SELECT \"Country\" FROM table WHERE \"Music\" = 'angelo francesco lavagnino' AND \"Year\" = 1969",
     "columns": [
       "Title",
       "Year",
@@ -8972,7 +8972,7 @@
   {
     "table_id": "2-18792948-1",
     "question": "Who directed An Egg Scramble?",
-    "sql": "SELECT Director FROM table WHERE Title = 'an egg scramble'",
+    "sql": "SELECT \"Director\" FROM table WHERE \"Title\" = 'an egg scramble'",
     "columns": [
       "Title",
       "Series",
@@ -9042,7 +9042,7 @@
   {
     "table_id": "2-11790848-1",
     "question": "Name the publication date when the fictional date is 2112",
-    "sql": "SELECT Publication Date FROM table WHERE Fictional date = 2112",
+    "sql": "SELECT \"Publication Date\" FROM table WHERE \"Fictional date\" = '2112'",
     "columns": [
       "Title",
       "Published in",
@@ -9121,7 +9121,7 @@
   {
     "table_id": "2-1164217-7",
     "question": "Who was the away team at western oval?",
-    "sql": "SELECT Away team FROM table WHERE Venue = 'western oval'",
+    "sql": "SELECT \"Away team\" FROM table WHERE \"Venue\" = 'western oval'",
     "columns": [
       "Home team",
       "Home team score",
@@ -9191,7 +9191,7 @@
   {
     "table_id": "2-17620547-6",
     "question": "What was the date when the away team was carlisle united?",
-    "sql": "SELECT Date FROM table WHERE Away team = 'carlisle united'",
+    "sql": "SELECT \"Date\" FROM table WHERE \"Away team\" = 'carlisle united'",
     "columns": [
       "Tie no",
       "Home team",
@@ -9261,7 +9261,7 @@
   {
     "table_id": "2-11565999-2",
     "question": "What is the catalogue number for the song that is 3:17 and was released 9/21/71?",
-    "sql": "SELECT Catalogue FROM table WHERE Release Date = '9/21/71' AND Time = '3:17'",
+    "sql": "SELECT \"Catalogue\" FROM table WHERE \"Release Date\" = '9/21/71' AND \"Time\" = '3:17'",
     "columns": [
       "Track",
       "Recorded",
@@ -9340,7 +9340,7 @@
   {
     "table_id": "1-16799784-8",
     "question": "What is  the diameter in km of the feature with a longitude of 40.2E?",
-    "sql": "SELECT Diameter (km) FROM table WHERE Longitude = '40.2E'",
+    "sql": "SELECT \"Diameter (km)\" FROM table WHERE \"Longitude\" = '40.2E'",
     "columns": [
       "Name",
       "Latitude",
@@ -9419,7 +9419,7 @@
   {
     "table_id": "1-29218221-2",
     "question": "What is the rank of the rider whose Tues 31 May time was 19' 02.34 118.903mph?",
-    "sql": "SELECT Rank FROM table WHERE Tues 31 May = '19' 02.34 118.903mph'",
+    "sql": "SELECT \"Rank\" FROM table WHERE \"Tues 31 May\" = '19'' 02.34 118.903mph'",
     "columns": [
       "Rank",
       "Rider",
@@ -9507,7 +9507,7 @@
   {
     "table_id": "2-18139722-2",
     "question": "What District has a College or Campus Name of anna university college of engineering kanchipuram?",
-    "sql": "SELECT District FROM table WHERE College or Campus Name = 'anna university college of engineering kanchipuram'",
+    "sql": "SELECT \"District\" FROM table WHERE \"College or Campus Name\" = 'anna university college of engineering kanchipuram'",
     "columns": [
       "College or Campus Name",
       "Location",
@@ -9556,7 +9556,7 @@
   {
     "table_id": "1-27539272-5",
     "question": "what is the total number of locations that had a score of 1-3?",
-    "sql": "SELECT COUNT(Location/Attendance) FROM table WHERE Score = '1-3'",
+    "sql": "SELECT COUNT(\"Location/Attendance\") FROM table WHERE \"Score\" = '1-3'",
     "columns": [
       "Game",
       "November",
@@ -9644,7 +9644,7 @@
   {
     "table_id": "1-24018112-1",
     "question": "What is the maximum memory speed for frequencies between 2.93-3.2ghz?",
-    "sql": "SELECT Max Memory Speed FROM table WHERE Frequency = '2.93-3.2GHz'",
+    "sql": "SELECT \"Max Memory Speed\" FROM table WHERE \"Frequency\" = '2.93-3.2GHz'",
     "columns": [
       "Code name",
       "Brand name",
@@ -9715,7 +9715,7 @@
   {
     "table_id": "2-15145581-1",
     "question": "What is the average for matches with a prize money amount of \u00a33,000?",
-    "sql": "SELECT AVG(Matches) FROM table WHERE Prize money = '\u00a33,000'",
+    "sql": "SELECT AVG(\"Matches\") FROM table WHERE \"Prize money\" = '\u00a33,000'",
     "columns": [
       "Round",
       "Date",
@@ -9794,7 +9794,7 @@
   {
     "table_id": "2-17798093-20",
     "question": "Which Examples has Australian of \u0259m?",
-    "sql": "SELECT Examples FROM table WHERE Australian = '\u0259m'",
+    "sql": "SELECT \"Examples\" FROM table WHERE \"Australian\" = '\u0259m'",
     "columns": [
       "Ending",
       "American",
@@ -9864,7 +9864,7 @@
   {
     "table_id": "1-21093403-1",
     "question": "Where was the shot pct 78?",
-    "sql": "SELECT Locale FROM table WHERE Shot Pct. = 78",
+    "sql": "SELECT \"Locale\" FROM table WHERE \"Shot Pct.\" = 78",
     "columns": [
       "Locale",
       "Skip",
@@ -9988,7 +9988,7 @@
   {
     "table_id": "1-1218784-1",
     "question": "How many seasons had a rank of 16?",
-    "sql": "SELECT COUNT(Season) FROM table WHERE Rank = 16",
+    "sql": "SELECT COUNT(\"Season\") FROM table WHERE \"Rank\" = 16",
     "columns": [
       "Season",
       "League",
@@ -10103,7 +10103,7 @@
   {
     "table_id": "2-12019734-6",
     "question": "What was the date that ended in a record of 8-25-7?",
-    "sql": "SELECT Date FROM table WHERE Record = '8-25-7'",
+    "sql": "SELECT \"Date\" FROM table WHERE \"Record\" = '8-25-7'",
     "columns": [
       "Date",
       "Visitor",
@@ -10173,7 +10173,7 @@
   {
     "table_id": "2-16768514-21",
     "question": "What is the lowest Loss, when Long is less than 0?",
-    "sql": "SELECT MIN(Loss) FROM table WHERE Long < 0",
+    "sql": "SELECT MIN(\"Loss\") FROM table WHERE \"Long\" < 0",
     "columns": [
       "Name",
       "Gain",
@@ -10243,7 +10243,7 @@
   {
     "table_id": "2-11748792-1",
     "question": "Which series airs Saturday on Channel 5?",
-    "sql": "SELECT Series FROM table WHERE Saturday = 'channel 5'",
+    "sql": "SELECT \"Series\" FROM table WHERE \"Saturday\" = 'channel 5'",
     "columns": [
       "Series",
       "Monday",
@@ -10313,7 +10313,7 @@
   {
     "table_id": "2-12489563-2",
     "question": "Who was the player associated with Ole Miss in years after 2008 with a Mississippi St. name of Eric Moulds?",
-    "sql": "SELECT Ole Miss FROM table WHERE Year > 2008 AND Mississippi St. = 'eric moulds'",
+    "sql": "SELECT \"Ole Miss\" FROM table WHERE \"Year\" > 2008 AND \"Mississippi St.\" = 'eric moulds'",
     "columns": [
       "Year",
       "Alabama",
@@ -10392,7 +10392,7 @@
   {
     "table_id": "1-24172157-3",
     "question": "What was the date of appointment for incoming manager Roy Hodgson and the team is Liverpool?",
-    "sql": "SELECT Date of appointment FROM table WHERE Team = 'Liverpool' AND Incoming manager = 'Roy Hodgson'",
+    "sql": "SELECT \"Date of appointment\" FROM table WHERE \"Team\" = 'Liverpool' AND \"Incoming manager\" = 'Roy Hodgson'",
     "columns": [
       "Team",
       "Outgoing manager",
@@ -10480,7 +10480,7 @@
   {
     "table_id": "2-17445288-2",
     "question": "What is the record when the fight was against keith rockel?",
-    "sql": "SELECT Record FROM table WHERE Opponent = 'keith rockel'",
+    "sql": "SELECT \"Record\" FROM table WHERE \"Opponent\" = 'keith rockel'",
     "columns": [
       "Res.",
       "Record",
@@ -10568,7 +10568,7 @@
   {
     "table_id": "2-17760670-2",
     "question": "WHAT IS THE YEAR WITH A BRONZE OF AIMO TEPSELL?",
-    "sql": "SELECT MIN(Year) FROM table WHERE Bronze = 'aimo tepsell'",
+    "sql": "SELECT MIN(\"Year\") FROM table WHERE \"Bronze\" = 'aimo tepsell'",
     "columns": [
       "Year",
       "Gold",
@@ -10638,7 +10638,7 @@
   {
     "table_id": "2-18792950-1",
     "question": "What is the production number for the episode directed by Robert McKimson named Mice Follies?",
-    "sql": "SELECT COUNT(Production Number) FROM table WHERE Director = 'robert mckimson' AND Title = 'mice follies'",
+    "sql": "SELECT COUNT(\"Production Number\") FROM table WHERE \"Director\" = 'robert mckimson' AND \"Title\" = 'mice follies'",
     "columns": [
       "Title",
       "Series",
@@ -10708,7 +10708,7 @@
   {
     "table_id": "1-1506950-4",
     "question": "What is the worst (highest) score?",
-    "sql": "SELECT MAX(Score) FROM table",
+    "sql": "SELECT MAX(\"Score\") FROM table",
     "columns": [
       "Date",
       "Tournament",

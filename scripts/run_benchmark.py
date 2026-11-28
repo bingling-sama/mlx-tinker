@@ -136,23 +136,12 @@ def execute_sql(sql: str, example: dict) -> list | None:
 
 def compute_sql_reward(generated_text: str, example: dict) -> float:
     """Compute reward: +1 if predicted SQL matches gold results, -1 otherwise."""
-    sql = extract_sql(generated_text)
-    if sql is None:
-        return -1.0
-    pred_result = execute_sql(normalize_table_name(sql), example)
-    gold_result = gold_sql_result(example)
-    if pred_result is None or gold_result is None:
-        return -1.0
-    return 1.0 if set(map(tuple, pred_result)) == set(map(tuple, gold_result)) else -1.0
+    return 1.0 if check_exec_match(extract_sql(generated_text), example) else -1.0
 
 
 def gold_sql_result(example: dict) -> list | None:
-    """Execute the gold SQL (adjusting table name) and return results."""
-    gold = example.get("sql", "")
-    # Fixture gold SQL uses "FROM table" but our SQLite table is named "data"
-    adjusted = re.sub(r"\bFROM\s+table\b", "FROM data", gold, flags=re.IGNORECASE)
-    # Quote column names that may have spaces
-    return execute_sql(adjusted, example)
+    """Execute the gold SQL and return results."""
+    return execute_sql(normalize_table_name(example.get("sql", "")), example)
 
 
 def normalize_table_name(sql: str) -> str:
@@ -1446,6 +1435,11 @@ async def main():
     all_data = load_wikisql()
     train_data = all_data[:TRAIN_SIZE]
     eval_data = all_data[TRAIN_SIZE : TRAIN_SIZE + EVAL_SIZE]
+    for example in train_data + eval_data:
+        if gold_sql_result(example) is None:
+            parser.error(
+                f"WikiSQL gold query failed for {example['table_id']}: {example['sql']}"
+            )
     print(f"  Train: {len(train_data)} examples, Eval: {len(eval_data)} examples")
 
     # Load tokenizer
