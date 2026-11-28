@@ -304,7 +304,11 @@ class _BaseServer:
         self.config = config
         self.output_queue = output_queue
         self.submission_enabled = submission_enabled
-        self._sampling_client = sampling_client
+        self._sampling_policy = (sampling_client, 0)
+        self._policy_lock = threading.Lock()
+        self._active_rollouts = 0
+        self.rollouts_idle = threading.Event()
+        self.rollouts_idle.set()
 
         self._index_counter = count(0)
         self._group_counter = count(0)
@@ -409,8 +413,6 @@ class _BaseServer:
     async def _forward_to_tinker(self, body: dict[str, Any]) -> dict[str, Any]:
         import tinker
 
-        if self._sampling_client is None:
-            raise HTTPException(status_code=503, detail="no sampling client available")
         if self._tokenizer is None:
             raise HTTPException(status_code=503, detail="no tokenizer available")
 
@@ -424,14 +426,17 @@ class _BaseServer:
         max_tokens = int(body.get("max_tokens") or 2048)
         stop = body.get("stop")
 
-        prompt_text = _apply_chat_template_with_fallbacks(
-            self._tokenizer,
-            normalized_messages,
-            enable_thinking=enable_thinking,
-            tools=tools if parse_tool_calls else None,
-            tool_choice=tool_choice if parse_tool_calls else None,
-        )
-        prompt_ids = self._tokenizer.encode(prompt_text, add_special_tokens=False)
+        def encode_prompt():
+            prompt_text = _apply_chat_template_with_fallbacks(
+                self._tokenizer,
+                normalized_messages,
+                enable_thinking=enable_thinking,
+                tools=tools if parse_tool_calls else None,
+                tool_choice=tool_choice if parse_tool_calls else None,
+            )
+            return self._tokenizer.encode(prompt_text, add_special_tokens=False)
+
+        prompt_ids = await asyncio.to_thread(encode_prompt)
         chunk = tinker.EncodedTextChunk(tokens=list(prompt_ids), type="encoded_text")
         model_input = tinker.ModelInput(chunks=[chunk])
 
@@ -439,18 +444,37 @@ class _BaseServer:
         if stop is not None:
             sampling_kwargs["stop"] = stop
         sampling_params = tinker.SamplingParams(**sampling_kwargs)
-        response = await self._sampling_client.sample_async(
-            prompt=model_input,
-            num_samples=1,
-            sampling_params=sampling_params,
-            include_prompt_logprobs=False,
-            topk_prompt_logprobs=0,
-        )
+        while True:
+            with self._policy_lock:
+                if self.submission_enabled.is_set():
+                    sampling_client, policy_version = self._sampling_policy
+                    if sampling_client is None:
+                        raise HTTPException(status_code=503, detail="no sampling client available")
+                    self._active_rollouts += 1
+                    self.rollouts_idle.clear()
+                    break
+            if not await asyncio.to_thread(self.submission_enabled.wait, 300.0):
+                raise HTTPException(status_code=503, detail="submission paused (timeout)")
+        try:
+            response = await sampling_client.sample_async(
+                prompt=model_input,
+                num_samples=1,
+                sampling_params=sampling_params,
+                include_prompt_logprobs=False,
+                topk_prompt_logprobs=0,
+            )
+        finally:
+            with self._policy_lock:
+                self._active_rollouts -= 1
+                if not self._active_rollouts:
+                    self.rollouts_idle.set()
 
         sequence = response.sequences[0]
         raw_response_tokens = list(sequence.tokens)
         raw_response_logprobs = [float(lp) for lp in (sequence.logprobs or [])]
-        response_text = self._tokenizer.decode(sequence.tokens, skip_special_tokens=True)
+        response_text = await asyncio.to_thread(
+            self._tokenizer.decode, sequence.tokens, skip_special_tokens=True
+        )
         reasoning_content, visible_text = _split_thinking(response_text)
         if not enable_thinking:
             reasoning_content = None
@@ -496,6 +520,7 @@ class _BaseServer:
             "_raw_prompt_ids": list(prompt_ids),
             "_raw_response_tokens": raw_response_tokens,
             "_raw_response_logprobs": raw_response_logprobs,
+            "_policy_version": policy_version,
         }
 
     def _logical_key(self, outer_turn_id: str, step_index: int) -> LogicalKey:
@@ -690,6 +715,7 @@ class _BaseServer:
             forward_body["model"] = self.config.served_model_name
 
         output = await self._forward_to_tinker(forward_body)
+        policy_version = output.pop("_policy_version", None)
         choice = output.get("choices", [{}])[0]
         assistant_msg = choice.get("message", {})
         tool_calls = assistant_msg.get("tool_calls") or []
@@ -758,6 +784,7 @@ class _BaseServer:
                         "prompt_ids": prompt_ids,
                         "response_ids": response_ids,
                         "response_logprobs": response_logprobs,
+                        "policy_version": policy_version,
                         "prompt_text": prompt_text,
                         "response_text": response_text,
                         "messages": messages,
@@ -870,9 +897,31 @@ class _BaseServer:
         )
         yield "data: [DONE]\n\n"
 
-    def update_sampling_client(self, client) -> None:
-        self._sampling_client = client
-        logger.info("[Server] sampling client updated")
+    def update_sampling_client(self, client, *, advance: bool = False) -> None:
+        with self._policy_lock:
+            previous, version = self._sampling_policy
+            if advance or client is not previous:
+                self._sampling_policy = (client, version + 1)
+                logger.info("[Server] sampling policy version=%d", version + 1)
+
+    def pause_rollouts(self) -> None:
+        with self._policy_lock:
+            self.submission_enabled.clear()
+
+    @property
+    def policy_version(self) -> int:
+        return self._sampling_policy[1]
+
+    def _queue_sample(self, group_index: int, sample: TrainingSample) -> None:
+        try:
+            self.output_queue.put_nowait((group_index, [sample]))
+        except queue.Full:
+            try:
+                self.output_queue.get_nowait()
+            except queue.Empty:
+                pass
+            self.output_queue.put_nowait((group_index, [sample]))
+            logger.warning("[Server] rollout queue full; discarded oldest group")
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -1011,6 +1060,7 @@ class HermesRLServer(_BaseServer):
             response_logprobs=turn_data["response_logprobs"],
             loss_mask=loss_mask,
             reward=score,
+            policy_version=turn_data.get("policy_version"),
             prompt_text=turn_data.get("prompt_text", ""),
             response_text=turn_data.get("response_text", ""),
         )
@@ -1041,7 +1091,7 @@ class HermesRLServer(_BaseServer):
             score,
             exclude,
         )
-        await asyncio.to_thread(self.output_queue.put, (group_index, [sample]))
+        self._queue_sample(group_index, sample)
 
 
 class HermesOPDServer(_BaseServer):
@@ -1171,6 +1221,7 @@ class HermesOPDServer(_BaseServer):
             response_logprobs=turn_data["response_logprobs"],
             loss_mask=[1] * len(response_ids),
             reward=1.0,
+            policy_version=turn_data.get("policy_version"),
             prompt_text=turn_data.get("prompt_text", ""),
             response_text=turn_data.get("response_text", ""),
             teacher_logprobs=teacher_lps,
@@ -1185,7 +1236,7 @@ class HermesOPDServer(_BaseServer):
             turn_data["turn_num"],
             len(result.get("hint", "")),
         )
-        await asyncio.to_thread(self.output_queue.put, (group_index, [sample]))
+        self._queue_sample(group_index, sample)
 
 
 class HermesCombineServer(_BaseServer):
@@ -1365,6 +1416,7 @@ class HermesCombineServer(_BaseServer):
             response_logprobs=turn_data["response_logprobs"],
             loss_mask=[1] * len(response_ids),
             reward=reward,
+            policy_version=turn_data.get("policy_version"),
             prompt_text=turn_data.get("prompt_text", ""),
             response_text=turn_data.get("response_text", ""),
             teacher_logprobs=teacher_lps,
@@ -1381,7 +1433,7 @@ class HermesCombineServer(_BaseServer):
             turn_data["turn_num"],
             reward,
         )
-        await asyncio.to_thread(self.output_queue.put, (group_index, [sample]))
+        self._queue_sample(group_index, sample)
 
     async def _submit_rl_sample(
         self,
@@ -1406,6 +1458,7 @@ class HermesCombineServer(_BaseServer):
             response_logprobs=response_logprobs,
             loss_mask=[1] * len(response_ids),
             reward=eval_score,
+            policy_version=turn_data.get("policy_version"),
             prompt_text=turn_data.get("prompt_text", ""),
             response_text=turn_data.get("response_text", ""),
             teacher_logprobs=list(response_logprobs),
@@ -1421,7 +1474,7 @@ class HermesCombineServer(_BaseServer):
             turn_data["turn_num"],
             eval_score,
         )
-        await asyncio.to_thread(self.output_queue.put, (group_index, [sample]))
+        self._queue_sample(group_index, sample)
 
 
 OpenClawRLServer = HermesRLServer

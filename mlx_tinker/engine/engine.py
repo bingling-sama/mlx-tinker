@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import update
@@ -20,6 +21,7 @@ from mlx_tinker.engine.scheduler import (
     find_batchable_requests,
     find_next_single_request,
     find_sample_requests,
+    next_weight_barrier_id,
 )
 from mlx_tinker.types import (
     CheckpointStatus,
@@ -65,6 +67,23 @@ class TinkerEngine:
         self.backend = backend
         self._running = False
         self._task: asyncio.Task | None = None
+        self._wake = asyncio.Event()
+        self._progress = asyncio.Event()
+        self._sample_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlx-sample")
+        self._sample_batch = None
+        self._sample_route = None
+        self._sample_active: set[int] = set()
+        self._sample_steps = 0
+
+    def notify(self) -> None:
+        self._wake.set()
+
+    def progress_event(self) -> asyncio.Event:
+        return self._progress
+
+    def _signal_progress(self) -> None:
+        self._progress.set()
+        self._progress = asyncio.Event()
 
     async def start(self) -> None:
         """Start the engine polling loop as a background task."""
@@ -75,9 +94,12 @@ class TinkerEngine:
     async def stop(self) -> None:
         """Signal the engine to stop and wait for it to drain."""
         self._running = False
+        self.notify()
         if self._task is not None:
             await self._task
             self._task = None
+        await self._close_sample_batch()
+        self._sample_executor.shutdown()
 
         # Mark remaining pending futures as failed
         try:
@@ -103,16 +125,26 @@ class TinkerEngine:
         cycle_sec = self.config.engine_cycle_ms / 1000.0
 
         while self._running:
+            scan = self._wake.is_set() or not self._sample_active or self._sample_steps % 16 == 0
+            self._wake.clear()
             try:
-                did_work = await self._process_cycle()
+                if scan:
+                    did_work = await self._process_cycle()
+                else:
+                    did_work = await self._advance_sample_batch([])
             except Exception:
                 logger.error("Engine cycle error:\n%s", traceback.format_exc())
                 did_work = False
 
             if did_work:
+                if scan:
+                    self._signal_progress()
                 await asyncio.sleep(0)
             else:
-                await asyncio.sleep(cycle_sec)
+                try:
+                    await asyncio.wait_for(self._wake.wait(), timeout=cycle_sec)
+                except TimeoutError:
+                    pass
 
     async def _process_cycle(self) -> bool:
         """Single engine cycle: find and dispatch pending requests."""
@@ -139,11 +171,27 @@ class TinkerEngine:
                 did_work = True
 
             # 3. Process sample requests
+            if self._sample_active:
+                first_barrier = await next_weight_barrier_id(session)
+                sample_batch = await find_sample_requests(
+                    session,
+                    max_batch_size=self.config.max_batch_size - len(self._sample_active),
+                    excluded_ids=tuple(self._sample_active),
+                    before_id=first_barrier,
+                )
+                return await self._advance_sample_batch(sample_batch)
+
             sample_batch = await find_sample_requests(
                 session,
                 max_batch_size=self.config.max_batch_size,
+                before_id=(
+                    await next_weight_barrier_id(session)
+                    if self.config.kv_cache_bits is None else None
+                ),
             )
             for futures in self._group_sample_futures(sample_batch):
+                if await self._advance_sample_batch(futures):
+                    return True
                 if len(futures) == 1:
                     await self._dispatch_sample(futures[0])
                 else:
@@ -157,6 +205,78 @@ class TinkerEngine:
                 did_work = True
 
         return did_work
+
+    async def _close_sample_batch(self) -> None:
+        if self._sample_batch is not None:
+            await asyncio.get_running_loop().run_in_executor(
+                self._sample_executor, self._sample_batch.close
+            )
+            self._sample_batch = None
+        self._sample_active.clear()
+
+    async def _advance_sample_batch(self, futures: list[FutureDB]) -> bool:
+        if self.config.kv_cache_bits is not None or not isinstance(self.backend, MLXBackend):
+            return False
+        if self._sample_batch is None and not futures:
+            return False
+        loop = asyncio.get_running_loop()
+        route = self._sample_route
+        if self._sample_batch is None:
+            first = futures[0]
+            route = _sampling_mode_key(first.model_id, first.request_data)
+
+        requests = []
+        for future in futures:
+            if _sampling_mode_key(future.model_id, future.request_data) != route:
+                break
+            try:
+                request = SampleInput(**future.request_data)
+            except ValueError:
+                break
+            if (
+                route[0] == "path" or request.num_samples != 1 or request.prompt_logprobs
+                or request.sampling_params.max_tokens <= 0
+                or not request.prompt.get_tokens()
+            ):
+                break
+            requests.append((future.request_id, request))
+
+        if self._sample_batch is None and not requests:
+            return False
+        try:
+            if self._sample_batch is None:
+                self._sample_batch = await loop.run_in_executor(
+                    self._sample_executor, self.backend.start_sample_batch,
+                    futures[0].model_id, requests[0][1],
+                )
+                if self._sample_batch is None:
+                    return False
+                self._sample_route = route
+            self._sample_active.update(request_id for request_id, _ in requests)
+            completed = await loop.run_in_executor(
+                self._sample_executor, self.backend.step_sample_batch, self._sample_batch, requests,
+            )
+            self._sample_steps += 1
+            if completed:
+                async with get_session() as session:
+                    for request_id, result in completed:
+                        await complete_future(session, request_id, result.model_dump())
+                        self._sample_active.remove(request_id)
+                self._signal_progress()
+            if not self._sample_active:
+                await self._close_sample_batch()
+        except Exception:
+            logger.exception("Continuous sample batch failed")
+            # Pending rows are still durable. Once the poisoned generator is closed,
+            # complete these requests with the existing synchronous sampling path.
+            retry_ids = self._sample_active | {request_id for request_id, _ in requests}
+            await self._close_sample_batch()
+            async with get_session() as session:
+                for request_id in sorted(retry_ids):
+                    future = await session.get(FutureDB, request_id)
+                    if future is not None and future.status == RequestStatus.PENDING:
+                        await self._dispatch_sample(future)
+        return True
 
     def _group_sample_futures(self, futures: list[FutureDB]) -> list[list[FutureDB]]:
         """Group sample requests that can share a single backend sampling call."""

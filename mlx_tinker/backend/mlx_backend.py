@@ -26,7 +26,12 @@ from mlx_tinker.backend.uri import (
     tinker_path_to_relative_path,
 )
 from mlx_tinker.backend.gradient_checkpointing import enable_gradient_checkpointing
-from mlx_tinker.backend.inference import InferenceBackend, prepare_sample_request
+from mlx_tinker.backend.inference import (
+    ContinuousSampleBatch,
+    InferenceBackend,
+    _has_kv_cache_support,
+    prepare_sample_request,
+)
 from mlx_tinker.backend.longlora import enable_longlora_attention
 from mlx_tinker.backend.lora_manager import LoRAManager
 from mlx_tinker.backend.transcript_cache import TranscriptPrefixCacheManager
@@ -73,6 +78,8 @@ class MLXBackend:
         self.training = TrainingBackend(
             optimizer_type=config.optimizer_type,
             gradient_checkpointing=config.gradient_checkpointing,
+            max_train_batch_tokens=config.max_train_batch_tokens,
+            qwen_logprob_chunk_threshold=config.qwen_logprob_chunk_threshold,
         )
         self.inference = InferenceBackend(
             max_kv_cache_size=config.max_kv_cache_size,
@@ -80,6 +87,8 @@ class MLXBackend:
             kv_cache_group_size=config.kv_cache_group_size,
             quantized_kv_start=config.quantized_kv_start,
             transcript_cache=self.transcript_cache,
+            prefix_cache_memory_bytes=max(0, config.prefix_cache_memory_mb) * 1024**2,
+            prefill_step_size=config.sample_prefill_step_size,
         )
         self.lora_manager = LoRAManager()
 
@@ -101,6 +110,7 @@ class MLXBackend:
 
     def _clear_sampling_state(self) -> None:
         self.current_loaded_sampler_path = None
+        self.inference.invalidate_hybrid_prefixes("base:")
 
     def close(self) -> None:
         self.transcript_cache.close()
@@ -180,6 +190,7 @@ class MLXBackend:
     def _invalidate_student_transcript_caches(self) -> None:
         self._student_namespace_version += 1
         self.transcript_cache.invalidate_namespace_prefix("student:")
+        self.inference.invalidate_hybrid_prefixes("student:")
 
     # ------------------------------------------------------------------
     # Model lifecycle
@@ -444,6 +455,35 @@ class MLXBackend:
 
             model, tokenizer, mode, namespace = self._resolve_sampling_target(model_id, request)
             return self._sample_resolved(model, tokenizer, request, mode, namespace)
+
+    def start_sample_batch(
+        self, model_id: str | None, request: SampleInput
+    ) -> ContinuousSampleBatch | None:
+        with self._model_lock:
+            model, tokenizer, mode, namespace = self._resolve_sampling_target(model_id, request)
+            if not _has_kv_cache_support(model) or self.inference._should_use_transcript_cache(
+                model, namespace
+            ):
+                return None
+            return ContinuousSampleBatch(
+                self.inference, model, tokenizer, mode, namespace, self.config.max_batch_size
+            )
+
+    def step_sample_batch(
+        self, batch: ContinuousSampleBatch, requests: list[tuple[int, SampleInput]]
+    ) -> list[tuple[int, SampleOutput]]:
+        with self._model_lock:
+            if batch.model is not self._base_model:
+                raise RuntimeError("Model changed during sampling")
+            batch.model.eval()
+            context = (
+                self.lora_manager.temporarily_disable_lora(batch.model)
+                if batch.mode == "teacher" else nullcontext()
+            )
+            with context:
+                for request_id, request in requests:
+                    batch.add(request_id, request)
+                return batch.step()
 
     def sample_batch(self, requests: list[tuple[str | None, SampleInput]]) -> list[SampleOutput]:
         """Generate samples for multiple requests, batching compatible ones."""

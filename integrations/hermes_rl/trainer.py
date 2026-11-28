@@ -64,11 +64,7 @@ class Trainer:
             logger.info("[Trainer] resuming from checkpoint: %s", self.config.resume_from_ckpt)
             await self.training_client.load_state_async(self.config.resume_from_ckpt)
 
-        self.sampling_client = (
-            await self.training_client.save_weights_and_get_sampling_client_async(
-                name="hermes_rl_bootstrap"
-            )
-        )
+        self.sampling_client = await self.training_client.save_weights_and_get_sampling_client_async()
         logger.info("[Trainer] initial sampling client ready")
 
         teacher_client = await self.client_factory.create_teacher_client(
@@ -124,15 +120,16 @@ class Trainer:
         method = self.config.method.lower()
         max_tok = self.config.max_context_tokens
         if method == "combine":
-            datums = batch_to_datums_combined(
+            datums = await asyncio.to_thread(
+                batch_to_datums_combined,
                 batch,
                 w_opd=self.config.w_opd,
                 w_rl=self.config.w_rl,
                 max_tokens=max_tok,
             )
         else:
-            advantages = compute_grpo_advantages(batch)
-            datums = batch_to_datums(batch, advantages, max_tokens=max_tok)
+            advantages = await asyncio.to_thread(compute_grpo_advantages, batch)
+            datums = await asyncio.to_thread(batch_to_datums, batch, advantages, max_tokens=max_tok)
 
         if not datums:
             logger.error("[Trainer] empty batch at step %d; skipping", step)
@@ -158,29 +155,28 @@ class Trainer:
             getattr(fb_output, "metrics", None),
         )
 
-        logger.info("[Trainer] step %d: optim_step", step)
-        optim_future = await self.training_client.optim_step_async(
-            tinker.AdamParams(learning_rate=self.config.learning_rate)
-        )
-        optim_output = await optim_future.result_async()
-        logger.info(
-            "[Trainer] step %d: optim_step done metrics=%s",
-            step,
-            getattr(optim_output, "metrics", None),
-        )
-
         logger.info("[Trainer] step %d: pausing inference for weight swap", step)
         assert self.rollout_worker is not None
         self.rollout_worker.pause_submission()
+        policy_updated = False
         try:
+            await self.rollout_worker.wait_for_rollouts(self.config.save_weights_timeout)
+            optim_future = await self.training_client.optim_step_async(
+                tinker.AdamParams(learning_rate=self.config.learning_rate)
+            )
+            optim_output = await optim_future.result_async()
+            policy_updated = True
+            logger.info(
+                "[Trainer] step %d: optim_step done metrics=%s",
+                step,
+                getattr(optim_output, "metrics", None),
+            )
             self.sampling_client = await asyncio.wait_for(
-                self.training_client.save_weights_and_get_sampling_client_async(
-                    name=f"hermes_{method}_lora"
-                ),
+                self.training_client.save_weights_and_get_sampling_client_async(),
                 timeout=self.config.save_weights_timeout,
             )
         finally:
-            self.rollout_worker.update_sampling_client(self.sampling_client)
+            self.rollout_worker.update_sampling_client(self.sampling_client, advance=policy_updated)
             self.rollout_worker.resume_submission()
         logger.info("[Trainer] step %d: inference resumed", step)
 
@@ -201,6 +197,13 @@ class Trainer:
             "train/mean_reward": mean_reward,
             "train/batch_size": len(batch),
         }
+        if self.rollout_worker is not None:
+            lag = [
+                self.rollout_worker.policy_version - sample.policy_version
+                for sample in batch if sample.policy_version is not None
+            ]
+            if lag:
+                log_dict["rollout/policy_lag_max"] = max(lag)
 
         if method == "rl":
             success = sum(1 for reward in rewards if reward > 0) / len(rewards) if rewards else 0.0

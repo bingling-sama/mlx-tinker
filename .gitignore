@@ -21,6 +21,7 @@ workspace_reports/
 TODO.md
 !scripts/
 scripts/*
+!scripts/benchmark_local_paths.py
 !scripts/run_openclaw_rl.sh
 Qwen3.5-*/
 hfd.sh

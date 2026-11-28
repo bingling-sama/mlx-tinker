@@ -18,7 +18,7 @@ In the validated OpenClaw setup below, WildClawBench task containers run OpenCla
 
 The currently validated OpenClaw-RL dependency is the fork branch `ojus1/OpenClaw-RL@codex/qwen35-openclaw-tinker`. `mlx-tinker` bootstraps that automatically in the managed OpenClaw path, so you do not need to wait for upstream PR timing to use the local-learning stack.
 
-Multi-turn agent use is practical because `mlx-tinker` is not recomputing every long prompt from scratch on every turn. It uses **disk-backed transcript prefix caching** to offload reusable prompt/KV state locally, so repeated system prompts, tool schemas, and conversation prefixes can be restored instead of rebuilt. That is paired with **quantized KV cache** support for in-memory generation and **gradient checkpointing** for training-time memory savings, which is what makes longer agent sessions and local continual RL workable on a MacBook.
+For multi-turn Qwen3.5 sessions, `mlx-tinker` can reuse **in-memory prefix snapshots** that contain both attention KV and recurrent state. Repeated system prompts, tool schemas, and conversation history can reuse a snapshot and process only the remaining tokens. The hybrid cache works with **4-bit KV quantization**. Disk-backed transcript caching is available for models whose caches support trimming, and **gradient checkpointing** reduces training memory. [Local performance benchmark](#benchmark-local-inference-and-training)
 
 ## Choose Your Integration
 
@@ -244,18 +244,20 @@ Look for the same progression:
 
 One important nuance for both integrations: the current RL path scores a turn against the **next state**, so a single isolated one-turn chat will not train immediately. Once the same session gets a follow-up user turn, the previous turn can be scored and submitted into PPO.
 
-The loop is also **mostly asynchronous**. Inference stays live during batch collection, PRM scoring, `forward_backward`, and `optim_step`. The one deliberate pause is the weight swap: after an optimizer step, the proxy briefly pauses new submissions while it installs the updated sampling client, then resumes normal traffic.
+The Hermes bridge keeps accepting rollouts during batch collection, PRM scoring, and `forward_backward`. Before `optim_step`, it pauses new rollouts and drains in-flight sampling, then resumes with the updated sampling client. A bounded queue retains ready groups and filters samples that exceed the configured policy lag.
 
 ## Important Configs For Real Multi-Turn Use
 
 If you want the local agent loop to feel good on longer sessions, these are the knobs that matter most:
 
 - `--max-context-tokens` on the RL side controls how much context each training datum keeps before truncation.
-- `--prefix-cache-disk-limit-gb` on `mlx-tinker` controls how much disk space is available for transcript prefix caching.
+- `--prefix-cache-memory-mb` sets the memory budget for Qwen3.5 hybrid prefix snapshots (default `256`).
+- `--prefix-cache-disk-limit-gb` sets the disk budget for models with trimmable transcript caches.
 - `--kv-cache-bits` and `--kv-cache-group-size` control KV-cache quantization for inference.
 - `--quantized-kv-start` controls when KV-cache quantization begins.
 - `--checkpoints` controls where LoRA checkpoints and prefix-cache artifacts are stored.
 - `--max-batch-size` and `--cycle-ms` are the backend scheduling knobs.
+- `--max-train-batch-tokens` caps the padded token count when grouping multiple training examples into a microbatch (default `4096`).
 
 Current validated defaults:
 
@@ -413,6 +415,50 @@ To achieve 100% 1:1 parity with the latest Tinker Cloud API (Tinker SDK v0.31.0+
 - [x] **Forward-Only Evaluation**: Support `forward_only=True` via `forward_async` for evaluation without gradient tracking overhead.
 - [x] **Automated SDK Test Suite**: Live-server test suite (`scripts/test_tinker_sdk_compat.py`) covering 100% of public methods in `ServiceClient`, `TrainingClient`, `SamplingClient`, and `RestClient`.
 
+## Benchmark: Local Inference and Training
+
+Before-and-after measurements on an Apple M2 Ultra with `Qwen/Qwen3.5-0.8B`, MLX 0.32.3, and MLX-LM 0.32.0. Training uses 4-bit QLoRA at rank 4. The baseline is commit [`335b556`](https://github.com/ojus1/mlx-tinker/commit/335b556adfb42d4bab2a08c0861f744b95f7d1fd).
+
+![Local Qwen3.5 benchmark chart comparing request latency, mixed-length training throughput, and peak MLX memory before and after the optimizations.](assets/benchmark_local_paths.png)
+
+| Workload | Before | After | Change |
+|---|---:|---:|---:|
+| Follow-up after a 2,048-token prompt | 298 ms | 38 ms | 7.9× faster |
+| Four rollouts from one prompt | 1,177 ms | 758 ms | −36% |
+| Four staggered sampling requests, p95 time to completion | 1,052 ms | 673 ms | −36% |
+| Short sampling request on an idle server | 113 ms | 40 ms | −65% |
+| Mixed-length training throughput | 137.1 tok/s | 221.2 tok/s | +61% |
+| Mixed-length training peak MLX memory | 29.3 GiB | 7.7 GiB | −74% |
+| Equal-length training throughput | 509.0 tok/s | 501.5 tok/s | −1.5% |
+| PPO step with four stochastic rollouts, backward pass, and optimizer update | 1,405 ms | 1,339 ms | −4.7% |
+
+The mixed-length batch contains sequences of 32, 64, 128, and 768 tokens. The equal-length batch contains four 256-token sequences. The staggered and idle API measurements use unquantized KV (`--kv-cache-bits 0`), which enables continuous batching. Prefix reuse and multi-rollout measurements use 4-bit KV. The PPO measurement covers the local backend step with fixed advantages.
+
+Reported times are medians except where marked p95. The benchmark uses three measured repeats per workload, five for PPO, and 12 requests for idle latency. The staggered p95 is calculated across 12 request completions.
+
+<details>
+<summary>Reproduce the local benchmark</summary>
+
+Run from the repository root with `Qwen/Qwen3.5-0.8B` already in the local model cache. The [benchmark runner](scripts/benchmark_local_paths.py) writes per-run JSON.
+
+```bash
+baseline_dir=$(mktemp -d)
+git archive 335b556 | tar -x -C "$baseline_dir"
+
+for mode in backend api ppo; do
+    repeats=3
+    if [ "$mode" = ppo ]; then
+        repeats=5
+    fi
+    PYTHONPATH="$baseline_dir" uv run python scripts/benchmark_local_paths.py \
+        --mode "$mode" --repeats "$repeats" --output "before-$mode.json"
+    PYTHONPATH=. uv run python scripts/benchmark_local_paths.py \
+        --mode "$mode" --repeats "$repeats" --output "after-$mode.json"
+done
+```
+
+</details>
+
 ## Benchmark: Tinker (official) vs mlx-tinker
 
 50-step SFT on WikiSQL with QLoRA (rank-8, 4-bit quantization, batch_size=2):
@@ -433,7 +479,7 @@ Both backends converge on WikiSQL SFT with comparable accuracy. mlx-tinker trade
 
 ### QLoRA with Gradient Checkpointing
 
-4-bit quantized base model with LoRA adapters. Gradient checkpointing recomputes activations during the backward pass, dramatically reducing memory usage. All testing and development was done on a M4 MacBook Pro 24GB.
+4-bit quantized base model with LoRA adapters. Gradient checkpointing recomputes activations during the backward pass to reduce memory usage.
 
 ### Five Loss Functions
 
@@ -463,7 +509,7 @@ Non-MoE Qwen3.5 family:
 
 Built on `mlx >= 0.32.0` and `mlx-lm >= 0.32.0`, `mlx-tinker` features dynamic request batch coalescing in both the scheduler and compute backend:
 
-- **Batch Request Coalescing**: `forward_backward_batch` and `forward_batch` coalesce multiple queued training requests with identical loss configurations into a single unified Metal forward/backward pass.
+- **Batch Request Coalescing**: `forward_backward_batch` and `forward_batch` group compatible queued requests and use length buckets to limit padding before running the Metal compute passes.
 - **Per-Sequence Loss Isolation**: Even when coalesced into a single compute graph, per-sequence logprobs and exact per-sequence `loss:sum` metrics are tracked and returned accurately.
 - **Asynchronous Gradient Evaluation**: Evaluates gradient trees using `mx.async_eval` during accumulation cycles to prevent main thread blocking.
 - **Pure Forward Evaluation**: Supports `forward_only=True` execution (via `training.forward_async`), evaluating losses without allocating gradient accumulation structures.

@@ -108,6 +108,8 @@ async def find_next_single_request(
 async def find_sample_requests(
     session: AsyncSession,
     max_batch_size: int = 8,
+    excluded_ids: tuple[int, ...] = (),
+    before_id: int | None = None,
 ) -> list[FutureDB]:
     """Find pending sample requests that can be batched."""
     query = (
@@ -119,9 +121,22 @@ async def find_sample_requests(
         .order_by(FutureDB.request_id)
         .limit(max_batch_size)
     )
+    if excluded_ids:
+        query = query.where(FutureDB.request_id.not_in(excluded_ids))
+    if before_id is not None:
+        query = query.where(FutureDB.request_id < before_id)
 
     result = await session.execute(query)
     return list(result.scalars().all())
+
+
+async def next_weight_barrier_id(session: AsyncSession) -> int | None:
+    return await session.scalar(
+        select(FutureDB.request_id)
+        .where(FutureDB.status == RequestStatus.PENDING, FutureDB.request_type.in_(SINGLE_TYPES))
+        .order_by(FutureDB.request_id)
+        .limit(1)
+    )
 
 
 async def complete_future(

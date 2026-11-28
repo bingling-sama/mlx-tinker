@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping
 import inspect
 import logging
+from collections import OrderedDict
+from collections.abc import Mapping
 from typing import Any
 
 import mlx.core as mx
 import mlx.nn as nn
-from mlx_lm.models.cache import make_prompt_cache, trim_prompt_cache
+from mlx_lm.models.cache import ArraysCache, make_prompt_cache, trim_prompt_cache
 
 from mlx_tinker.backend.transcript_cache import TranscriptPrefixCacheManager
 from mlx_tinker.types import GeneratedSequence, SampleInput, SampleOutput, SamplingParams
@@ -297,12 +298,67 @@ class InferenceBackend:
         kv_cache_group_size: int = 64,
         quantized_kv_start: int = 0,
         transcript_cache: TranscriptPrefixCacheManager | None = None,
+        prefix_cache_memory_bytes: int = 0,
+        prefill_step_size: int = 512,
     ) -> None:
         self.max_kv_cache_size = max_kv_cache_size
         self.kv_cache_bits = kv_cache_bits
         self.kv_cache_group_size = kv_cache_group_size
         self.quantized_kv_start = quantized_kv_start
         self.transcript_cache = transcript_cache
+        self.prefill_step_size = prefill_step_size
+        self.prefix_cache_memory_bytes = prefix_cache_memory_bytes
+        self._hybrid_prefixes: OrderedDict[
+            tuple[str, tuple[int, ...]], tuple[list[Any], int]
+        ] = OrderedDict()
+        self._hybrid_prefix_bytes = 0
+
+    def invalidate_hybrid_prefixes(self, namespace_prefix: str) -> None:
+        for key in list(self._hybrid_prefixes):
+            if key[0].startswith(namespace_prefix):
+                _, size = self._hybrid_prefixes.pop(key)
+                self._hybrid_prefix_bytes -= size
+
+    def _uses_hybrid_prefixes(self, model: nn.Module, namespace: str | None) -> bool:
+        return bool(
+            namespace and self.prefix_cache_memory_bytes > 0
+            and self.max_kv_cache_size is None and _has_kv_cache_support(model)
+            and hasattr(model, "make_cache") and not self._is_cache_trimmable(model)
+            and model.__class__.__module__ in {
+                "mlx_lm.models.qwen3_5", "mlx_lm.models.qwen3_5_moe"
+            }
+            and any(isinstance(layer, ArraysCache) for layer in model.make_cache())
+        )
+
+    def _lookup_hybrid_prefix(
+        self, namespace: str, tokens: list[int]
+    ) -> tuple[list[Any] | None, list[int]]:
+        candidates = (
+            key for key in self._hybrid_prefixes
+            if key[0] == namespace and len(key[1]) < len(tokens)
+            and tuple(tokens[:len(key[1])]) == key[1]
+        )
+        key = max(candidates, key=lambda key: len(key[1]), default=None)
+        if key is None:
+            return None, tokens
+        self._hybrid_prefixes.move_to_end(key)
+        return copy.deepcopy(self._hybrid_prefixes[key][0]), tokens[len(key[1]):]
+
+    def _store_hybrid_prefix(self, namespace: str, tokens: list[int], cache: list[Any]) -> None:
+        if not tokens:
+            return
+        key = (namespace, tuple(tokens))
+        if key in self._hybrid_prefixes:
+            self._hybrid_prefixes.move_to_end(key)
+            return
+        size = sum(layer.nbytes for layer in cache)
+        if size <= 0 or size > self.prefix_cache_memory_bytes:
+            return
+        while self._hybrid_prefix_bytes + size > self.prefix_cache_memory_bytes:
+            _, (_, removed_bytes) = self._hybrid_prefixes.popitem(last=False)
+            self._hybrid_prefix_bytes -= removed_bytes
+        self._hybrid_prefixes[key] = (copy.deepcopy(cache), size)
+        self._hybrid_prefix_bytes += size
 
     @staticmethod
     def _seed_rng(sp: SamplingParams) -> None:
@@ -353,7 +409,9 @@ class InferenceBackend:
                 flat_prompts.append(list(prompt_tokens))
             request_slices.append((start, len(flat_prompts)))
 
-        sequences = self._sample_prompt_batch(model, flat_prompts, sp, tokenizer=tokenizer)
+        sequences = self._sample_prompt_batch(
+            model, flat_prompts, sp, tokenizer=tokenizer, namespace=namespace
+        )
         outputs: list[SampleOutput] = []
         for start, end in request_slices:
             outputs.append(SampleOutput(sequences=sequences[start:end], prompt_logprobs=None))
@@ -383,11 +441,14 @@ class InferenceBackend:
         sp: SamplingParams,
         num_samples: int,
         tokenizer: object | None = None,
+        namespace: str | None = None,
     ) -> list[GeneratedSequence]:
         kwargs: dict[str, Any] = {}
         sig = inspect.signature(self._sample_with_batch_generator)
         if "tokenizer" in sig.parameters:
             kwargs["tokenizer"] = tokenizer
+        if "namespace" in sig.parameters:
+            kwargs["namespace"] = namespace
         return self._sample_with_batch_generator(model, prompt_tokens, sp, num_samples, **kwargs)
 
     def _call_sample_simple(
@@ -436,6 +497,7 @@ class InferenceBackend:
                         sp,
                         request.num_samples,
                         tokenizer=tokenizer,
+                        namespace=namespace,
                     )
                 except Exception:
                     logger.warning(
@@ -488,6 +550,7 @@ class InferenceBackend:
         prompts: list[list[int]],
         sp: SamplingParams,
         tokenizer: object | None = None,
+        namespace: str | None = None,
     ) -> list[GeneratedSequence]:
         """Generate one output sequence for each prompt in a prompt batch."""
         from mlx_lm.generate import BatchGenerator
@@ -504,10 +567,32 @@ class InferenceBackend:
 
         generator = BatchGenerator(
             model,
-            stop_tokens=set(sp.stop_tokens or []),
+            stop_tokens=[[token] for token in sp.stop_tokens or []],
             max_kv_size=self.max_kv_cache_size,
+            prefill_step_size=self.prefill_step_size,
         )
-        uids = generator.insert(prompts, max_tokens=max_tokens, samplers=samplers)
+        hybrid = self._uses_hybrid_prefixes(model, namespace)
+        caches = None
+        tails = prompts
+        try:
+            if hybrid:
+                caches, tails = [], []
+                for prompt in prompts:
+                    cache, tail = self._lookup_hybrid_prefix(namespace, prompt)
+                    if len(tail) > 1:
+                        cache = cache or make_prompt_cache(model)
+                        self._prefill_hybrid_prefix(model, tail[:-1], cache)
+                        self._store_hybrid_prefix(namespace, prompt[:-1], cache)
+                        tail = tail[-1:]
+                    caches.append(cache)
+                    tails.append(tail)
+            uids = generator.insert(
+                tails, max_tokens=max_tokens, samplers=samplers, caches=caches,
+            )
+        except Exception:
+            generator.close()
+            raise
+        prompts_by_uid = dict(zip(uids, prompts, strict=True))
         by_uid = {
             uid: GeneratedSequence(stop_reason="length", tokens=[], logprobs=[]) for uid in uids
         }
@@ -538,6 +623,9 @@ class InferenceBackend:
                     if response.finish_reason is not None:
                         sequence.stop_reason = response.finish_reason
                         active_uids.discard(response.uid)
+                        if hybrid and response.prompt_cache is not None:
+                            tokens = prompts_by_uid[response.uid] + sequence.tokens
+                            self._store_hybrid_prefix(namespace, tokens, response.prompt_cache)
                     elif checker.should_stop(sequence.tokens):
                         sequence.stop_reason = "stop"
                         active_uids.discard(response.uid)
@@ -551,6 +639,21 @@ class InferenceBackend:
 
         return [by_uid[uid] for uid in uids]
 
+    def _prefill_hybrid_prefix(
+        self, model: nn.Module, tokens: list[int], cache: list[Any]
+    ) -> None:
+        from mlx_lm.generate import maybe_quantize_kv_cache
+
+        # Qwen3.5 exposes its text backbone before the vocabulary projection.
+        text_model = getattr(model, "language_model", model)
+        backbone = getattr(text_model, "model", model)
+        for start in range(0, len(tokens), 2048):
+            backbone(mx.array(tokens[start:start + 2048])[None, :], cache=cache)
+            maybe_quantize_kv_cache(
+                cache, self.quantized_kv_start, self.kv_cache_group_size, self.kv_cache_bits
+            )
+            mx.eval([layer.state for layer in cache])
+
     def _sample_with_batch_generator(
         self,
         model: nn.Module,
@@ -558,10 +661,13 @@ class InferenceBackend:
         sp: SamplingParams,
         num_samples: int,
         tokenizer: object | None = None,
+        namespace: str | None = None,
     ) -> list[GeneratedSequence]:
         """Batch identical prompts to avoid repeated prefill per rollout."""
         prompts = [list(prompt_tokens) for _ in range(num_samples)]
-        return self._sample_prompt_batch(model, prompts, sp, tokenizer=tokenizer)
+        return self._sample_prompt_batch(
+            model, prompts, sp, tokenizer=tokenizer, namespace=namespace
+        )
 
     def _sample_with_generate_step(
         self,
@@ -577,6 +683,16 @@ class InferenceBackend:
 
         sampler = _make_mlx_sampler(sp)
         sequences: list[GeneratedSequence] = []
+        hybrid = self._uses_hybrid_prefixes(model, namespace)
+        shared_cache = None
+        shared_tail = prompt_tokens
+        if hybrid:
+            shared_cache, shared_tail = self._lookup_hybrid_prefix(namespace, prompt_tokens)
+            if len(shared_tail) > 1:
+                shared_cache = shared_cache or make_prompt_cache(model)
+                self._prefill_hybrid_prefix(model, shared_tail[:-1], shared_cache)
+                self._store_hybrid_prefix(namespace, prompt_tokens[:-1], shared_cache)
+                shared_tail = shared_tail[-1:]
 
         for _ in range(num_samples):
             checker = StopConditionChecker(
@@ -586,7 +702,14 @@ class InferenceBackend:
             )
             generated_tokens: list[int] = []
             generated_logprobs: list[float] = []
-            prompt_cache, prompt_tail = self._prepare_prompt_cache(model, prompt_tokens, namespace)
+            if hybrid:
+                prompt_cache = (
+                    copy.deepcopy(shared_cache) if shared_cache is not None
+                    else make_prompt_cache(model)
+                )
+                prompt_tail = shared_tail
+            else:
+                prompt_cache, prompt_tail = self._prepare_prompt_cache(model, prompt_tokens, namespace)
             prompt_array = mx.array(prompt_tail)
             saved_chunk_lengths: set[int] = set()
 
@@ -599,18 +722,14 @@ class InferenceBackend:
                 prompt_cache=prompt_cache,
             ):
                 token_id = token.item() if hasattr(token, "item") else int(token)
-                log_probs_all = logprobs - mx.logsumexp(logprobs, axis=-1, keepdims=True)
-                token_logprob = log_probs_all.reshape(-1)[token_id].item()
+                token_logprob = logprobs.reshape(-1)[token_id].item()
 
                 generated_tokens.append(token_id)
                 generated_logprobs.append(token_logprob)
-                self._checkpoint_transcript_prefixes(
-                    namespace,
-                    prompt_tokens,
-                    generated_tokens,
-                    prompt_cache,
-                    saved_chunk_lengths,
-                )
+                if not hybrid:
+                    self._checkpoint_transcript_prefixes(
+                        namespace, prompt_tokens, generated_tokens, prompt_cache, saved_chunk_lengths
+                    )
 
                 if checker.should_stop(generated_tokens):
                     sequences.append(
@@ -639,7 +758,10 @@ class InferenceBackend:
                         logprobs=generated_logprobs,
                     )
                 )
-            self._persist_final_transcript(namespace, prompt_tokens, generated_tokens, prompt_cache)
+            if hybrid and generated_tokens:
+                self._store_hybrid_prefix(namespace, prompt_tokens + generated_tokens, prompt_cache)
+            elif not hybrid:
+                self._persist_final_transcript(namespace, prompt_tokens, generated_tokens, prompt_cache)
 
         return sequences
 
@@ -852,3 +974,108 @@ class InferenceBackend:
         mx.eval(target_lp)
 
         return [0.0] + target_lp[0].tolist()
+
+
+class ContinuousSampleBatch:
+    """An mlx-lm generator pinned to one resolved model and weight version."""
+
+    def __init__(
+        self,
+        inference: InferenceBackend,
+        model: nn.Module,
+        tokenizer: Any,
+        mode: str,
+        namespace: str | None,
+        capacity: int,
+    ) -> None:
+        from mlx_lm.generate import BatchGenerator
+
+        self.inference = inference
+        self.model = model
+        self.tokenizer = tokenizer
+        self.mode = mode
+        self.namespace = namespace
+        self.hybrid = inference._uses_hybrid_prefixes(model, namespace)
+        self.generator = BatchGenerator(
+            model,
+            prefill_step_size=inference.prefill_step_size,
+            prefill_batch_size=capacity,
+            completion_batch_size=capacity,
+            max_kv_size=inference.max_kv_cache_size,
+        )
+        self.pending: dict[int, tuple[int, list[int], int, StopConditionChecker, GeneratedSequence]] = {}
+
+    def add(self, request_id: int, request: SampleInput) -> None:
+        from mlx_lm.generate import StopSequences
+        from mlx_lm.sample_utils import apply_top_k, apply_top_p
+
+        request = prepare_sample_request(request, self.tokenizer)
+        params = request.sampling_params
+        prompt = request.prompt.get_tokens()
+        cache, tail = (None, prompt)
+        if self.hybrid:
+            cache, tail = self.inference._lookup_hybrid_prefix(self.namespace, prompt)
+        sampler = _make_mlx_sampler(params)
+        if params.temperature != 0:
+            # Independent RNG per request keeps late arrivals from perturbing existing rollouts.
+            key = mx.random.key(params.seed)
+
+            def sampler(logprobs):
+                nonlocal key
+                key, draw = mx.random.split(key)
+                if 0 < params.top_p < 1:
+                    logprobs = apply_top_p(logprobs, params.top_p)
+                if params.top_k > 0:
+                    logprobs = apply_top_k(logprobs, params.top_k)
+                return mx.random.categorical(logprobs / params.temperature, key=draw)
+
+        [uid] = self.generator.insert(
+            [tail], max_tokens=[params.max_tokens], caches=[cache], samplers=[sampler],
+            stop_sequences=[StopSequences([[t] for t in params.stop_tokens or []])],
+        )
+        self.pending[uid] = (
+            request_id, prompt, len(prompt) - len(tail),
+            StopConditionChecker(params.stop_tokens, params.stop_strings, self.tokenizer),
+            GeneratedSequence(stop_reason="length", tokens=[], logprobs=[]),
+        )
+
+    def step(self) -> list[tuple[int, SampleOutput]]:
+        prefills, generated = self.generator.next()
+        if self.hybrid:
+            boundaries = [
+                response for response in prefills
+                if not response.end_of_prompt and response.uid in self.pending
+            ]
+            states = self.generator.extract_cache([r.uid for r in boundaries])
+            for response in boundaries:
+                _, prompt, cached, _, _ = self.pending[response.uid]
+                processed, _ = response.progress
+                state, _ = states[response.uid]
+                self.inference._store_hybrid_prefix(
+                    self.namespace, prompt[:cached + processed], state
+                )
+
+        completed = []
+        for response in generated:
+            request_id, prompt, _, checker, sequence = self.pending[response.uid]
+            token = int(response.token)
+            sequence.tokens.append(token)
+            sequence.logprobs.append(response.logprobs.reshape(-1)[token].item())
+            reason = response.finish_reason
+            cache = response.prompt_cache
+            if reason is None and checker.should_stop(sequence.tokens):
+                reason = "stop"
+                cache, _ = self.generator.extract_cache([response.uid])[response.uid]
+                self.generator.remove([response.uid])
+            if reason is not None:
+                if self.hybrid and cache is not None:
+                    self.inference._store_hybrid_prefix(
+                        self.namespace, prompt + sequence.tokens, cache
+                    )
+                sequence.stop_reason = reason
+                completed.append((request_id, SampleOutput(sequences=[sequence])))
+                del self.pending[response.uid]
+        return completed
+
+    def close(self) -> None:
+        self.generator.close()

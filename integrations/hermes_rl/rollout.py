@@ -26,7 +26,7 @@ class RolloutWorker:
     ) -> None:
         self.config = config
         self.running = True
-        self.output_queue: queue.Queue = queue.Queue(maxsize=100_000)
+        self.output_queue: queue.Queue = queue.Queue(maxsize=max(1, config.max_rollout_queue_groups))
         self.worker_thread: Optional[threading.Thread] = None
         self._submission_enabled = threading.Event()
 
@@ -83,15 +83,23 @@ class RolloutWorker:
 
     def pause_submission(self) -> None:
         if self._submission_enabled.is_set():
-            self._submission_enabled.clear()
+            self._server.pause_rollouts()
             self._server.purge_record_files()
+
+    async def wait_for_rollouts(self, timeout: float) -> None:
+        if not await asyncio.to_thread(self._server.rollouts_idle.wait, timeout):
+            raise TimeoutError("Timed out draining rollouts before the policy update")
 
     def resume_submission(self) -> None:
         if not self._submission_enabled.is_set():
             self._submission_enabled.set()
 
-    def update_sampling_client(self, client) -> None:
-        self._server.update_sampling_client(client)
+    def update_sampling_client(self, client, *, advance: bool = False) -> None:
+        self._server.update_sampling_client(client, advance=advance)
+
+    @property
+    def policy_version(self) -> int:
+        return self._server.policy_version
 
     def drain_eval_scores(self) -> list[float]:
         return self._server.drain_eval_scores()
@@ -104,22 +112,23 @@ async def drain_output_queue(batch_size: int, worker: RolloutWorker) -> list[lis
     """Block until ``batch_size`` training groups are available."""
 
     data: list[list[TrainingSample]] = []
-    pending: dict[int, list[TrainingSample]] = {}
     start = time.time()
     last_log = start
 
     while len(data) < batch_size:
-        while True:
-            try:
-                group_id, group = worker.output_queue.get_nowait()
-                pending[group_id] = group
-            except queue.Empty:
-                break
-
-        for group_id in sorted(list(pending.keys())):
-            if len(data) >= batch_size:
-                break
-            data.append(pending.pop(group_id))
+        try:
+            _, group = worker.output_queue.get_nowait()
+        except queue.Empty:
+            group = None
+        if group is not None:
+            current_version = worker.policy_version
+            max_lag = worker.config.max_policy_lag
+            if max_lag < 0 or all(
+                sample.policy_version is None or current_version - sample.policy_version <= max_lag
+                for sample in group
+            ):
+                data.append(group)
+            continue
 
         if time.time() - last_log > 30:
             print(
@@ -129,8 +138,7 @@ async def drain_output_queue(batch_size: int, worker: RolloutWorker) -> list[lis
             )
             last_log = time.time()
 
-        if len(data) < batch_size:
-            await asyncio.sleep(0.05)
+        await asyncio.sleep(0.01)
 
     train_epochs = worker.config.train_epochs
     if train_epochs > 1:

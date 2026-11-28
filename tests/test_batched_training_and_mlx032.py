@@ -6,8 +6,12 @@ import mlx.core as mx
 import pytest
 from mlx.utils import tree_flatten
 
-from mlx_tinker.backend.inference import InferenceBackend
-from mlx_tinker.backend.training import TrainingBackend
+from mlx_tinker.backend.inference import ContinuousSampleBatch, InferenceBackend
+from mlx_tinker.backend.training import (
+    TrainingBackend,
+    _compute_target_logprobs,
+    _model_target_logprobs,
+)
 from mlx_tinker.types import (
     EncodedTextChunk,
     ForwardBackwardInput,
@@ -17,6 +21,70 @@ from mlx_tinker.types import (
     SamplingParams,
 )
 from tests.helpers import TinyModelInner, make_datum
+
+
+@pytest.fixture
+def tiny_qwen35():
+    from mlx_lm.models.qwen3_5 import TextModel, TextModelArgs
+
+    mx.random.seed(41)
+    model = TextModel(TextModelArgs(
+        hidden_size=64, intermediate_size=128, num_hidden_layers=2,
+        num_attention_heads=2, num_key_value_heads=2, vocab_size=128,
+        linear_num_value_heads=2, linear_num_key_heads=2, linear_key_head_dim=32,
+        linear_value_head_dim=32, full_attention_interval=2, tie_word_embeddings=True,
+    ))
+    model.eval()
+    mx.eval(model.parameters())
+    return model
+
+
+def test_hybrid_cache_branches_and_late_arrival(tiny_qwen35):
+    model = tiny_qwen35
+    cached = InferenceBackend(prefix_cache_memory_bytes=8 * 1024**2, prefill_step_size=4)
+    uncached = InferenceBackend()
+    tokenizer = object()
+    prefix = list(range(1, 19))
+
+    def request(tokens):
+        return SampleInput(
+            prompt=ModelInput(chunks=[EncodedTextChunk(tokens=tokens)]),
+            sampling_params=SamplingParams(temperature=0, max_tokens=4),
+        )
+
+    cached.sample(model, tokenizer, request(prefix), namespace="student:0")
+    branches = [request(prefix + [25, 31]), request(prefix + [25, 32])]
+    assert len(cached._lookup_hybrid_prefix("student:0", branches[0].prompt.get_tokens())[1]) == 3
+    assert cached._lookup_hybrid_prefix("student:1", prefix)[0] is None
+    batch = ContinuousSampleBatch(cached, model, tokenizer, "student", "student:0", 2)
+    output = {}
+    try:
+        batch.add(0, branches[0])
+        output.update(batch.step())
+        batch.add(1, branches[1])
+        for _ in range(16):
+            output.update(batch.step())
+            if len(output) == 2:
+                break
+    finally:
+        batch.close()
+    for i, branch in enumerate(branches):
+        reference = uncached.sample(model, tokenizer, branch).sequences[0]
+        assert output[i].sequences[0].tokens == reference.tokens
+        assert output[i].sequences[0].logprobs == pytest.approx(reference.logprobs, abs=1e-4)
+
+
+def test_qwen35_chunked_logprobs_match_tied_quantized_head(tiny_qwen35):
+    import mlx.nn as nn
+
+    model = tiny_qwen35
+    nn.quantize(model, group_size=64, bits=4)
+    model.freeze()
+    inputs = (mx.arange(272) % 125).reshape(2, 136)
+    targets = (inputs + 1) % 128
+    expected = _compute_target_logprobs(model(inputs), targets)
+    actual = _model_target_logprobs(model, inputs, targets, qwen_chunk_threshold=128)
+    assert mx.allclose(expected, actual, atol=1e-4).item()
 
 
 @pytest.fixture

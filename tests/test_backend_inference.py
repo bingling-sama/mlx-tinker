@@ -143,7 +143,7 @@ class TestSample:
         class FakeBatchGenerator:
             instances = []
 
-            def __init__(self, _model, stop_tokens=None, max_kv_size=None):
+            def __init__(self, _model, stop_tokens=None, max_kv_size=None, prefill_step_size=2048):
                 self.stop_tokens = stop_tokens
                 self.max_kv_size = max_kv_size
                 self.calls = 0
@@ -221,7 +221,7 @@ class TestSample:
         assert fake.prompts == [[1, 2, 3], [1, 2, 3]]
         assert fake.max_tokens == [2, 2]
         assert len(fake.samplers) == 2
-        assert fake.stop_tokens == {0}
+        assert fake.stop_tokens == [[0]]
         assert fake.max_kv_size is None
         assert fake.closed is True
 
@@ -340,7 +340,7 @@ class TestSample:
         class FakeBatchGenerator:
             instances = []
 
-            def __init__(self, _model, stop_tokens=None, max_kv_size=None):
+            def __init__(self, _model, stop_tokens=None, max_kv_size=None, prefill_step_size=2048):
                 self.stop_tokens = stop_tokens
                 self.max_kv_size = max_kv_size
                 self.calls = 0
@@ -427,7 +427,7 @@ class TestSample:
 
         fake = FakeBatchGenerator.instances[0]
         assert fake.prompts == [[1, 2, 3], [1, 2, 3], [9, 8, 7]]
-        assert fake.stop_tokens == {0}
+        assert fake.stop_tokens == [[0]]
         assert fake.max_kv_size is None
         assert fake.closed is True
 
@@ -435,7 +435,7 @@ class TestSample:
         class FakeBatchGenerator:
             instances = []
 
-            def __init__(self, _model, stop_tokens=None, max_kv_size=None):
+            def __init__(self, _model, stop_tokens=None, max_kv_size=None, prefill_step_size=2048):
                 self.max_kv_size = max_kv_size
                 self.calls = 0
                 FakeBatchGenerator.instances.append(self)

@@ -39,6 +39,8 @@ class HermesRLConfig:
     # Training
     learning_rate: float = _env_float("HERMES_RL_LR", 1e-4)
     batch_size: int = _env_int("HERMES_RL_BATCH_SIZE", 4)
+    max_rollout_queue_groups: int = _env_int("HERMES_RL_MAX_ROLLOUT_QUEUE_GROUPS", 32)
+    max_policy_lag: int = _env_int("HERMES_RL_MAX_POLICY_LAG", 2)
     max_steps: int = _env_int("HERMES_RL_MAX_STEPS", 1000)
     loss_fn: str = os.environ.get("HERMES_RL_LOSS_FN", "ppo")
     kl_loss_coef: float = _env_float("HERMES_RL_KL_LOSS_COEF", 0.0)

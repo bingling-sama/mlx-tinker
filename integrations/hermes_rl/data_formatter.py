@@ -25,6 +25,7 @@ class TrainingSample:
     response_text: str = ""
     teacher_logprobs: Optional[list[float]] = None
     sample_type: str = ""
+    policy_version: int | None = None
 
 
 def _fit(values: list[float], length: int) -> list[float]:

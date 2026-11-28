@@ -109,6 +109,78 @@ def _compute_target_logprobs(logits: mx.array, targets: mx.array) -> mx.array:
     return target_logits - lse
 
 
+def _qwen3_5_head(model: nn.Module):
+    if model.__class__.__module__ not in {
+        "mlx_lm.models.qwen3_5", "mlx_lm.models.qwen3_5_moe"
+    }:
+        return None
+    text_model = getattr(model, "language_model", model)
+    head = (
+        text_model.model.embed_tokens if text_model.args.tie_word_embeddings else text_model.lm_head
+    )
+    # Keep the regular differentiable path for explicitly trainable embeddings/heads.
+    if tree_flatten(head.trainable_parameters()):
+        return None
+    project = head.as_linear if text_model.args.tie_word_embeddings else head
+    return text_model.model, project
+
+
+def _model_target_logprobs(
+    model: nn.Module, inputs: mx.array, targets: mx.array, qwen_chunk_threshold: int
+) -> mx.array:
+    qwen_head = (
+        _qwen3_5_head(model) if 0 < qwen_chunk_threshold < targets.size else None
+    )
+    if qwen_head is not None:
+        backbone, project = qwen_head
+        hidden = backbone(inputs)
+        flat_hidden = hidden.reshape(-1, hidden.shape[-1])
+        flat_targets = targets.reshape(-1)
+
+        @mx.checkpoint
+        def score(rows, labels):
+            labels = mx.stop_gradient(labels)
+            return _compute_target_logprobs(project(rows)[None, :, :], labels[None, :])[0]
+
+        chunk_size = 256
+        return mx.concatenate([
+            score(flat_hidden[start:start + chunk_size], flat_targets[start:start + chunk_size])
+            for start in range(0, flat_targets.size, chunk_size)
+        ]).reshape(targets.shape)
+    if _has_split_lm_head(model):
+        return chunked_target_logprobs(model.model(inputs), model.lm_head.weight, targets)
+    return _compute_target_logprobs(model(inputs), targets)
+
+
+def _datum_length(datum) -> int:
+    lfi = datum.loss_fn_inputs
+    lengths = [len(datum.model_input.get_tokens()), len(lfi.target_tokens.data)]
+    lengths.extend(len(value.data) for value in (lfi.weights, lfi.advantages, lfi.logprobs)
+                   if value is not None)
+    return min(lengths)
+
+
+def _length_buckets(data, token_budget: int) -> list[list[int]]:
+    if len(data) < 2 or token_budget <= 0:
+        return [list(range(len(data)))]
+    lengths = [_datum_length(datum) for datum in data]
+    # Empty rows can share a padded batch, but cannot run a model by themselves.
+    shortest = min((length for length in lengths if length > 0), default=0)
+    lengths = [length or shortest for length in lengths]
+    if max(lengths) * len(data) <= token_budget and max(lengths) <= 2 * max(min(lengths), 1):
+        return [list(range(len(data)))]
+    groups: list[list[int]] = []
+    for index in sorted(range(len(data)), key=lengths.__getitem__):
+        length = lengths[index]
+        if not groups or (
+            length * (len(groups[-1]) + 1) > token_budget
+            or length > 2 * max(lengths[groups[-1][0]], 1)
+        ):
+            groups.append([])
+        groups[-1].append(index)
+    return groups
+
+
 def _pad_1d_rows(rows: list[list[float]] | list[list[int]], dtype) -> mx.array:
     """Pad variable-length 1D rows with zeros to form a dense 2D tensor."""
     if not rows:
@@ -192,9 +264,13 @@ class TrainingBackend:
         self,
         optimizer_type: Literal["adamw_8bit", "adamw", "adafactor", "lion"] = "adamw",
         gradient_checkpointing: bool = True,
+        max_train_batch_tokens: int = 4096,
+        qwen_logprob_chunk_threshold: int = 1024,
     ) -> None:
         self.optimizer_type = optimizer_type
         self.gradient_checkpointing = gradient_checkpointing
+        self.max_train_batch_tokens = max_train_batch_tokens
+        self.qwen_logprob_chunk_threshold = qwen_logprob_chunk_threshold
 
         self.accumulated_grads: dict[str, dict | None] = {}
         self.grad_accum_counts: dict[str, int] = {}
@@ -238,6 +314,52 @@ class TrainingBackend:
         model: nn.Module,
         request: ForwardBackwardInput,
     ) -> tuple[ForwardBackwardOutput, list[float | None]]:
+        buckets = _length_buckets(request.data, self.max_train_batch_tokens)
+        if len(buckets) == 1:
+            return self._forward_backward_microbatch(model_id, model, request)
+
+        self.ensure_optimizer(model_id, model)
+        previous_grads = self.accumulated_grads[model_id]
+        previous_count = self.grad_accum_counts[model_id]
+        previous_tokens = self.total_tokens[model_id]
+        outputs = {}
+        losses = {}
+        loss_sum = 0.0
+        token_count = 0.0
+        try:
+            for indices in buckets:
+                subset = request.model_copy(update={"data": [request.data[i] for i in indices]})
+                result, per_sequence = self._forward_backward_microbatch(model_id, model, subset)
+                loss_sum += result.metrics["loss:sum"]
+                if not request.forward_only:
+                    # Each microbatch clamps its count to one, while the logical
+                    # request clamps only once.
+                    token_count += sum(
+                        _datum_length(datum) if datum.loss_fn_inputs.weights is None else
+                        sum(w > 0 for w in datum.loss_fn_inputs.weights.data[:_datum_length(datum)])
+                        for datum in subset.data
+                    )
+                outputs.update(zip(indices, result.loss_fn_outputs, strict=True))
+                losses.update(zip(indices, per_sequence, strict=True))
+        except Exception:
+            self.accumulated_grads[model_id] = previous_grads
+            self.grad_accum_counts[model_id] = previous_count
+            self.total_tokens[model_id] = previous_tokens
+            raise
+        if not request.forward_only:
+            self.total_tokens[model_id] = previous_tokens + max(token_count, 1.0)
+        return ForwardBackwardOutput(
+            loss_fn_output_type=request.loss_fn,
+            loss_fn_outputs=[outputs[i] for i in range(len(request.data))],
+            metrics={"loss:sum": loss_sum, "num_sequences:sum": float(len(request.data))},
+        ), [losses[i] for i in range(len(request.data))]
+
+    def _forward_backward_microbatch(
+        self,
+        model_id: str,
+        model: nn.Module,
+        request: ForwardBackwardInput,
+    ) -> tuple[ForwardBackwardOutput, list[float | None]]:
         self.ensure_optimizer(model_id, model)
         loss_fn_impl = LOSS_FUNCTION_MAP[request.loss_fn]
 
@@ -262,6 +384,7 @@ class TrainingBackend:
         input_tokens, target_tokens, token_weights, advantages, sampling_logprobs, seq_lens = (
             _prepare_batch_tensors(request)
         )
+        valid_tokens = mx.arange(input_tokens.shape[1])[None, :] < mx.array(seq_lens)[:, None]
 
         batch_token_count = mx.maximum(
             mx.sum((token_weights > 0).astype(mx.float32)),
@@ -270,7 +393,6 @@ class TrainingBackend:
 
         # Prefer the split-backbone path whenever we can compute target logprobs
         # directly from hidden states without materializing full-vocab logits.
-        use_chunked = _has_split_lm_head(model)
         cfg_key = (
             cfg.clip_low_threshold,
             cfg.clip_high_threshold,
@@ -280,7 +402,6 @@ class TrainingBackend:
             model_id,
             id(model),
             request.loss_fn,
-            use_chunked,
             cfg_key,
             request.forward_only,
         )
@@ -294,33 +415,29 @@ class TrainingBackend:
                 weights: mx.array,
                 adv: mx.array,
                 samp_lp: mx.array,
+                valid: mx.array,
             ) -> tuple[mx.array, mx.array]:
-                if use_chunked:
-                    hidden = m.model(input_ids)
-                    target_lp = chunked_target_logprobs(
-                        hidden,
-                        m.lm_head.weight,
-                        targets,
-                    )
-                else:
-                    logits = m(input_ids)
-                    target_lp = _compute_target_logprobs(logits, targets)
+                target_lp = _model_target_logprobs(
+                    m, input_ids, targets, self.qwen_logprob_chunk_threshold
+                )
+                if request.loss_fn == "dro":
+                    target_lp = mx.where(valid, target_lp, 0)
                 loss = loss_fn_impl(target_lp, weights, samp_lp, adv, cfg)
                 return loss, target_lp
 
             state = [model.state]
             if request.forward_only:
                 @partial(mx.compile, inputs=state, outputs=state)
-                def compiled_fwd(input_ids, targets, weights, adv, samp_lp):
-                    return compute_loss(model, input_ids, targets, weights, adv, samp_lp)
+                def compiled_fwd(input_ids, targets, weights, adv, samp_lp, valid):
+                    return compute_loss(model, input_ids, targets, weights, adv, samp_lp, valid)
 
                 step_fn = compiled_fwd
             else:
                 loss_and_grad_fn = nn.value_and_grad(model, compute_loss)
 
                 @partial(mx.compile, inputs=state, outputs=state)
-                def compiled_bwd(input_ids, targets, weights, adv, samp_lp):
-                    return loss_and_grad_fn(model, input_ids, targets, weights, adv, samp_lp)
+                def compiled_bwd(input_ids, targets, weights, adv, samp_lp, valid):
+                    return loss_and_grad_fn(model, input_ids, targets, weights, adv, samp_lp, valid)
 
                 step_fn = compiled_bwd
 
@@ -333,6 +450,7 @@ class TrainingBackend:
                 token_weights,
                 advantages,
                 sampling_logprobs,
+                valid_tokens,
             )
             combined_grads = None
             
@@ -379,6 +497,7 @@ class TrainingBackend:
                 token_weights,
                 advantages,
                 sampling_logprobs,
+                valid_tokens,
             )
 
             # Vectorized per-sequence loss tensor
@@ -548,32 +667,38 @@ class TrainingBackend:
         request: ForwardInput,
     ) -> ForwardOutput:
         """Forward pass only — return per-token log probabilities without gradients."""
+        buckets = _length_buckets(request.data, self.max_train_batch_tokens)
+        outputs = {}
+        for indices in buckets:
+            subset = request.model_copy(update={"data": [request.data[i] for i in indices]})
+            result = self._forward_microbatch(model_id, model, subset)
+            outputs.update(zip(indices, result.logprobs, strict=True))
+        return ForwardOutput(
+            logprobs=[outputs[i] for i in range(len(request.data))],
+            metrics={"num_sequences:sum": len(request.data)},
+        )
+
+    def _forward_microbatch(
+        self, model_id: str, model: nn.Module, request: ForwardInput
+    ) -> ForwardOutput:
         input_tokens, target_tokens, _weights, _advantages, _sampling_logprobs, seq_lens = (
             _prepare_batch_tensors(request)
         )
 
-        use_chunked = _has_split_lm_head(model)
         cache_key = (
             model_id,
             id(model),
             "forward_only",
-            use_chunked,
         )
 
         step_fn = self._step_cache.get(cache_key)
         if step_fn is None:
-            def _compute_lp(m: nn.Module, input_ids: mx.array, targets: mx.array) -> mx.array:
-                if use_chunked:
-                    hidden = m.model(input_ids)
-                    return chunked_target_logprobs(hidden, m.lm_head.weight, targets)
-                else:
-                    logits = m(input_ids)
-                    return _compute_target_logprobs(logits, targets)
-
             state = [model.state]
             @partial(mx.compile, inputs=state, outputs=state)
             def compiled_fwd(input_ids, targets):
-                return _compute_lp(model, input_ids, targets)
+                return _model_target_logprobs(
+                    model, input_ids, targets, self.qwen_logprob_chunk_threshold
+                )
             
             step_fn = compiled_fwd
             self._step_cache[cache_key] = step_fn

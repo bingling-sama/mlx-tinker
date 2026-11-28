@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class LRScheduleConfig(BaseModel):
@@ -32,10 +32,13 @@ class EngineConfig(BaseModel):
     # Engine
     engine_cycle_ms: int = 100
     max_batch_size: int = 8
+    sample_prefill_step_size: int = Field(default=512, gt=0)
 
     # Training
     optimizer_type: Literal["adamw_8bit", "adamw", "adafactor", "lion"] = "adamw"
     gradient_checkpointing: bool = True
+    max_train_batch_tokens: int = Field(default=4096, ge=0)
+    qwen_logprob_chunk_threshold: int = Field(default=1024, ge=0)
     lr_schedule: LRScheduleConfig = LRScheduleConfig()
 
     # Checkpoints
@@ -58,3 +61,4 @@ class EngineConfig(BaseModel):
     kv_cache_group_size: int = 64
     quantized_kv_start: int = 0
     prefix_cache_disk_limit_gb: float = 2.0
+    prefix_cache_memory_mb: int = Field(default=256, ge=0)

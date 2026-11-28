@@ -233,8 +233,7 @@ def _register_routes(app: FastAPI) -> None:
                 request_data={"lora_config": lora_config_data},
             )
             db.add(future)
-            await db.commit()
-            await db.refresh(future)
+            await db.flush()
 
             model_db = ModelDB(
                 model_id=model_id,
@@ -248,6 +247,8 @@ def _register_routes(app: FastAPI) -> None:
             db.add(model_db)
             await db.commit()
 
+        if _engine is not None:
+            _engine.notify()
         return UntypedAPIFuture(
             request_id=str(future.request_id),
             model_id=model_id,
@@ -265,6 +266,8 @@ def _register_routes(app: FastAPI) -> None:
             await db.commit()
             await db.refresh(future)
 
+        if _engine is not None:
+            _engine.notify()
         return UntypedAPIFuture(
             request_id=str(future.request_id),
             model_id=request.model_id,
@@ -433,6 +436,7 @@ def _register_routes(app: FastAPI) -> None:
         deadline = asyncio.get_running_loop().time() + 1.0
         future = None
         while True:
+            progress = _engine.progress_event() if _engine is not None else None
             async with get_session() as db:
                 future = await db.get(FutureDB, int(req_obj.request_id))
                 if future is None:
@@ -441,9 +445,17 @@ def _register_routes(app: FastAPI) -> None:
                     )
             if future.status != RequestStatus.PENDING:
                 break
-            if asyncio.get_running_loop().time() >= deadline:
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
                 break
-            await asyncio.sleep(0.1)
+            interval = min(0.1, remaining)
+            if progress is None:
+                await asyncio.sleep(interval)
+            else:
+                try:
+                    await asyncio.wait_for(progress.wait(), timeout=interval)
+                except TimeoutError:
+                    pass
 
         if future.status == RequestStatus.PENDING:
             return TryAgainResponse(
@@ -1147,6 +1159,8 @@ async def _create_future(
         await db.commit()
         await db.refresh(future)
 
+    if _engine is not None:
+        _engine.notify()
     return UntypedAPIFuture(
         request_id=str(future.request_id),
         model_id=model_id,
