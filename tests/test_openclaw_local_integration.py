@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import sys
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -127,7 +129,8 @@ def test_rendered_provider_config_shape():
 
     payload = json.loads(
         check_output(
-            ["python3", "scripts/render_openclaw_provider_config.py", "--runtime", "podman"],
+            [sys.executable, "-m", "scripts.render_openclaw_provider_config", "--runtime", "podman"],
+            cwd=Path(__file__).resolve().parents[1],
             text=True,
         )
     )

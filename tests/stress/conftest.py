@@ -78,7 +78,7 @@ def hf_model(model_name):
 
     model = AutoModelForCausalLM.from_pretrained(
         model_name,
-        torch_dtype=torch.float16,
+        dtype=torch.bfloat16,
         device_map="cpu",
         trust_remote_code=True,
     )

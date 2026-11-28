@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from contextlib import ExitStack
 from typing import Any
 
 import mlx.core as mx
@@ -9,7 +10,6 @@ import numpy as np
 import torch
 from mlx_lm import load as mlx_load
 from mlx_lm.models.qwen3_5 import create_attention_mask, create_ssm_mask
-from transformers.models.qwen3_5.modeling_qwen3_5 import create_causal_mask
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
 QWEN35_UNIT_MODEL = "Qwen/Qwen3.5-0.8B"
@@ -40,6 +40,9 @@ def load_hf_model(model_name: str, *, quantized: bool):
     else:
         kwargs["dtype"] = torch.bfloat16
     model = AutoModelForCausalLM.from_pretrained(model_name, **kwargs)
+    if quantized:
+        # Materialize the NF4-rounded weights once for the CPU reference.
+        model.dequantize()
     model.eval()
     return model
 
@@ -131,49 +134,25 @@ def selected_layer_ids(model) -> list[int]:
 
 
 def run_hf_qwen_parity_pass(model, token_ids: list[int], *, layer_ids: list[int]) -> dict[str, Any]:
-    model.zero_grad(set_to_none=True)
     input_ids = torch.tensor([token_ids], dtype=torch.long)
     text_model = model.model
-    inputs_embeds = text_model.embed_tokens(input_ids)
-    position_ids = torch.arange(inputs_embeds.shape[1], device=inputs_embeds.device)
-    position_ids = position_ids.view(1, 1, -1).expand(4, inputs_embeds.shape[0], -1)
-    text_position_ids = position_ids[0]
-    position_ids = position_ids[1:]
+    captured_hidden_states = {}
 
-    causal_mask = create_causal_mask(
-        config=text_model.config,
-        inputs_embeds=inputs_embeds,
-        attention_mask=None,
-        past_key_values=None,
-        position_ids=text_position_ids,
-    )
-    linear_attn_mask = text_model._update_linear_attn_mask(None, None)
-    hidden_states = inputs_embeds
-    position_embeddings = text_model.rotary_emb(hidden_states, position_ids)
+    def capture(name):
+        def hook(_module, _inputs, output):
+            hidden = output[0] if isinstance(output, tuple) else output
+            captured_hidden_states[name] = hidden[0].float().cpu().numpy()
 
-    selected = set(layer_ids)
-    captured_hidden_states = {
-        "embed": inputs_embeds[0].float().detach().cpu().numpy(),
-    }
-    for idx, decoder_layer in enumerate(text_model.layers[: text_model.config.num_hidden_layers], start=1):
-        layer_mask = (
-            linear_attn_mask if text_model.config.layer_types[idx - 1] == "linear_attention" else causal_mask
-        )
-        hidden_states = decoder_layer(
-            hidden_states,
-            position_embeddings=position_embeddings,
-            attention_mask=layer_mask,
-            position_ids=text_position_ids,
-            past_key_values=None,
-            use_cache=False,
-        )
-        if idx in selected:
-            captured_hidden_states[f"layer_{idx}"] = (
-                hidden_states[0].float().detach().cpu().numpy()
-            )
+        return hook
 
-    final_hidden = text_model.norm(hidden_states)
-    final_hidden.retain_grad()
+    with ExitStack() as hooks, torch.no_grad():
+        hooks.enter_context(text_model.embed_tokens.register_forward_hook(capture("embed")))
+        for idx in layer_ids:
+            layer = text_model.layers[idx - 1]
+            hooks.enter_context(layer.register_forward_hook(capture(f"layer_{idx}")))
+        final_hidden = text_model(input_ids=input_ids, use_cache=False).last_hidden_state
+
+    final_hidden = final_hidden.detach().requires_grad_()
     output_head = model.get_output_embeddings()
     logits = output_head(final_hidden)
     loss = torch.nn.functional.cross_entropy(
@@ -181,13 +160,13 @@ def run_hf_qwen_parity_pass(model, token_ids: list[int], *, layer_ids: list[int]
         input_ids[:, 1:].reshape(-1),
         reduction="sum",
     )
-    loss.backward()
+    (hidden_grad,) = torch.autograd.grad(loss, final_hidden)
     return {
         "hidden_states": {
             **captured_hidden_states,
             "final_norm": final_hidden[0].float().detach().cpu().numpy(),
         },
-        "final_hidden_grad": final_hidden.grad[0, :-1].float().detach().cpu().numpy(),
+        "final_hidden_grad": hidden_grad[0, :-1].float().detach().cpu().numpy(),
         "logits": logits[0].float().detach().cpu().numpy(),
         "loss_sum": float(loss.item()),
     }

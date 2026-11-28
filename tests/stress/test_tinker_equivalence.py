@@ -9,6 +9,7 @@ This test runs the same data locally and compares loss curves.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -21,16 +22,24 @@ pytestmark = [pytest.mark.stress, skip_insufficient_ram]
 
 FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
 REFERENCE_FILE = FIXTURES_DIR / "tinker_reference_logs.json"
+WIKISQL_FILE = FIXTURES_DIR / "wikisql_subset.json"
 
 
-def _load_reference_logs():
+@pytest.fixture(scope="module")
+def reference_logs():
     if not REFERENCE_FILE.exists():
         pytest.fail(
             f"Reference logs not found at {REFERENCE_FILE}. "
             "Run `python scripts/generate_reference_logs.py` first."
         )
     with open(REFERENCE_FILE) as f:
-        return json.load(f)
+        reference = json.load(f)
+    if reference.get("fixture_sha256") != hashlib.sha256(WIKISQL_FILE.read_bytes()).hexdigest():
+        pytest.skip(
+            "Tinker reference logs do not identify the current WikiSQL inputs. "
+            "Regenerate them with scripts/generate_reference_logs.py and a Tinker API key."
+        )
+    return reference
 
 
 def _reference_step_loss(step: dict) -> float:
@@ -46,9 +55,9 @@ def _reference_step_loss(step: dict) -> float:
 class TestTinkerMLXEquivalence:
     """Compare mlx-tinker training vs Tinker API golden reference."""
 
-    def test_sft_loss_curve_correlation(self, model_name):
+    def test_sft_loss_curve_correlation(self, model_name, reference_logs):
         """SFT loss curves should be correlated (Pearson r > 0.90)."""
-        ref = _load_reference_logs()
+        ref = reference_logs
         ref_losses = np.array([_reference_step_loss(s) for s in ref["sft_steps"]])
 
         # Run local SFT with same data
@@ -67,9 +76,9 @@ class TestTinkerMLXEquivalence:
 
         assert correlation > 0.90, f"SFT loss correlation {correlation:.4f} < 0.90"
 
-    def test_sft_initial_loss_close(self, model_name):
+    def test_sft_initial_loss_close(self, model_name, reference_logs):
         """Step 0 loss should be close (< 15% relative diff) — same model, same data."""
-        ref = _load_reference_logs()
+        ref = reference_logs
         ref_loss_0 = _reference_step_loss(ref["sft_steps"][0])
 
         local_losses = self._run_local_sft(model_name, ref, n_steps=1)
@@ -81,9 +90,9 @@ class TestTinkerMLXEquivalence:
 
         assert rel_diff < 0.15, f"Initial loss rel_diff {rel_diff:.4f} > 0.15"
 
-    def test_sft_per_step_loss_close(self, model_name):
+    def test_sft_per_step_loss_close(self, model_name, reference_logs):
         """Per-step losses should be within 20% relative difference."""
-        ref = _load_reference_logs()
+        ref = reference_logs
         ref_losses = np.array([_reference_step_loss(s) for s in ref["sft_steps"][:10]])
 
         local_losses = np.array(self._run_local_sft(model_name, ref, n_steps=10))
@@ -101,9 +110,9 @@ class TestTinkerMLXEquivalence:
         # Loose tolerance: different hardware (GPU vs Apple Silicon), quantization
         assert max_rel_diff < 0.20, f"Max per-step rel_diff {max_rel_diff:.4f} > 0.20"
 
-    def test_rl_loss_direction_matches(self, model_name):
+    def test_rl_loss_direction_matches(self, model_name, reference_logs):
         """Both RL loss curves should trend in the same direction."""
-        ref = _load_reference_logs()
+        ref = reference_logs
         if len(ref.get("rl_steps", [])) < 2:
             pytest.fail("Not enough RL steps in reference")
 
@@ -154,8 +163,7 @@ class TestTinkerMLXEquivalence:
             TensorData,
         )
 
-        wikisql_path = FIXTURES_DIR / "wikisql_subset.json"
-        with open(wikisql_path) as f:
+        with open(WIKISQL_FILE) as f:
             wikisql_examples = json.load(f)
 
         config = EngineConfig(
@@ -233,8 +241,7 @@ class TestTinkerMLXEquivalence:
             TensorData,
         )
 
-        wikisql_path = FIXTURES_DIR / "wikisql_subset.json"
-        with open(wikisql_path) as f:
+        with open(WIKISQL_FILE) as f:
             wikisql_examples = json.load(f)
 
         config = EngineConfig(

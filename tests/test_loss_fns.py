@@ -475,7 +475,8 @@ class TestFiniteDifferenceGradients:
         def loss_fn(h):
             return chunked_cross_entropy_loss(h, lm_head.weight, targets, mask)
 
-        finite_difference_check(loss_fn, hidden, rtol=5e-2, atol=5e-3)
+        # Avoid cancellation when subtracting nearly equal float32 summed losses.
+        finite_difference_check(loss_fn, hidden, epsilon=1e-3, rtol=5e-2, atol=5e-3)
 
     def test_chunked_ce_fd_weight(self):
         """Finite-difference check for chunked CE w.r.t. lm_head weight."""

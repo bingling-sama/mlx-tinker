@@ -17,7 +17,7 @@ else
   git -C "$OPENCLAW_REPO_DIR" pull --ff-only
 fi
 
-python3 "$ROOT_DIR/scripts/render_openclaw_provider_config.py" --runtime podman >"$OPENCLAW_MODELS_FILE"
+(cd "$ROOT_DIR" && python3 -m scripts.render_openclaw_provider_config --runtime podman) >"$OPENCLAW_MODELS_FILE"
 
 echo
 echo "Prepared OpenClaw Podman checkout at: $OPENCLAW_REPO_DIR"

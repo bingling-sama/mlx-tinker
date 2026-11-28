@@ -16,6 +16,7 @@ Usage:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import sys
@@ -62,8 +63,8 @@ async def main():
     if not fixtures_path.exists():
         print(f"ERROR: WikiSQL fixture not found at {fixtures_path}")
         sys.exit(1)
-    with open(fixtures_path) as f:
-        all_examples = json.load(f)
+    fixture_bytes = fixtures_path.read_bytes()
+    all_examples = json.loads(fixture_bytes)
     wikisql_examples = all_examples[:SFT_STEPS]
 
     print(f"Loaded {len(wikisql_examples)} WikiSQL examples")
@@ -131,6 +132,10 @@ async def main():
 
     # --- RL Training (cookbook pattern: target_tokens + logprobs + advantages) ---
     print(f"\n=== Running {RL_STEPS} RL steps ===")
+    training_client = await service_client.create_lora_training_client_async(
+        base_model=MODEL_NAME,
+        rank=LORA_RANK,
+    )
     rl_logs = []
 
     for step in range(RL_STEPS):
@@ -203,6 +208,7 @@ async def main():
         "model": MODEL_NAME,
         "lora_rank": LORA_RANK,
         "tokenization": "model_tokenizer",
+        "fixture_sha256": hashlib.sha256(fixture_bytes).hexdigest(),
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "sft_steps": sft_logs,
         "rl_steps": rl_logs,

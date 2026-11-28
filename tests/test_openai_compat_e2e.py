@@ -1,15 +1,18 @@
 """End-to-end tests for the OpenAI-compatible API endpoints.
 
-Requires a running mlx-tinker server at http://localhost:8010.
+Starts a local mlx-tinker server on an available port.
 Run with: uv run pytest tests/test_openai_compat_e2e.py -v -s
 """
 
 from __future__ import annotations
 
 import json
+import threading
+import time
 
 import pytest
 import requests
+import uvicorn
 
 try:
     from openai import OpenAI
@@ -17,8 +20,38 @@ except ImportError:
     OpenAI = None
 from pydantic import BaseModel
 
-BASE_URL = "http://127.0.0.1:8010"
+from mlx_tinker.api.server import create_app
+from mlx_tinker.config import EngineConfig
+
+BASE_URL = ""
 MODEL = "Qwen/Qwen3.5-4B"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def live_server(tmp_path_factory):
+    root = tmp_path_factory.mktemp("openai_compat")
+    app = create_app(
+        EngineConfig(
+            base_model=MODEL,
+            database_path=root / "tinker.db",
+            checkpoints_base=root / "checkpoints",
+        )
+    )
+    config = uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning")
+    with config.bind_socket() as listener, pytest.MonkeyPatch.context() as patch:
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        patch.setitem(globals(), "BASE_URL", f"http://127.0.0.1:{listener.getsockname()[1]}")
+        thread.start()
+        try:
+            deadline = time.monotonic() + 30
+            while not server.started and thread.is_alive() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert server.started, "OpenAI compatibility test server failed to start"
+            yield
+        finally:
+            server.should_exit = True
+            thread.join(timeout=10)
 
 
 def _chat(messages, **kwargs):
@@ -244,21 +277,25 @@ class TestToolCalling:
 
     def test_tool_result_roundtrip(self):
         """Full tool-use conversation: request → tool_call → tool result → final answer."""
+        generation_options = {
+            "temperature": 0.0,
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
         # Step 1: Get tool call
         r1 = _chat(
-            [{"role": "user", "content": "What's the weather in Paris?"}],
+            [{"role": "user", "content": "Use get_weather to check the weather in Paris."}],
             tools=self.TOOLS,
             max_tokens=200,
+            **generation_options,
         )
         msg1 = r1["choices"][0]["message"]
-        if not msg1.get("tool_calls"):
-            pytest.skip("Model did not produce a tool call")
+        assert msg1.get("tool_calls"), msg1
 
         # Step 2: Provide tool result and get final answer
         tc = msg1["tool_calls"][0]
         r2 = _chat(
             [
-                {"role": "user", "content": "What's the weather in Paris?"},
+                {"role": "user", "content": "Use get_weather to check the weather in Paris."},
                 {"role": "assistant", "content": None, "tool_calls": [tc]},
                 {
                     "role": "tool",
@@ -268,6 +305,7 @@ class TestToolCalling:
             ],
             tools=self.TOOLS,
             max_tokens=100,
+            **generation_options,
         )
         content = r2["choices"][0]["message"]["content"]
         assert content is not None
@@ -372,7 +410,7 @@ class TestStructuredOutputs:
         class Answer(BaseModel):
             x: int
 
-        result = client.beta.chat.completions.parse(
+        result = client.chat.completions.parse(
             model=MODEL,
             messages=[{"role": "user", "content": "Return JSON with x equal to 1 and nothing else."}],
             response_format=Answer,

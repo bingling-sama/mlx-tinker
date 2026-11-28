@@ -40,7 +40,7 @@ class TestDynamicMapEquivalence:
 
         # Element-wise comparison
         max_diff = np.max(np.abs(mlx_map - bnb_map))
-        print(f"\n=== Dynamic Map Comparison (signed) ===")
+        print("\n=== Dynamic Map Comparison (signed) ===")
         print(f"  Max abs diff: {max_diff:.2e}")
         print(f"  MLX range: [{mlx_map.min():.6f}, {mlx_map.max():.6f}]")
         print(f"  bnb range: [{bnb_map.min():.6f}, {bnb_map.max():.6f}]")
@@ -62,7 +62,7 @@ class TestDynamicMapEquivalence:
         assert len(mlx_map) == len(bnb_map) == 256
         max_diff = np.max(np.abs(mlx_map - bnb_map))
 
-        print(f"\n=== Dynamic Map Comparison (unsigned) ===")
+        print("\n=== Dynamic Map Comparison (unsigned) ===")
         print(f"  Max abs diff: {max_diff:.2e}")
 
         assert max_diff < 1e-6, f"Unsigned maps differ by {max_diff:.2e}"
@@ -85,12 +85,10 @@ class TestOptimizerUpdateEquivalence:
         from mlx_tinker.backend.optimizers import AdamW8Bit
 
         # Create identical parameters
-        mx.random.seed(42)
-        torch.manual_seed(42)
-
+        rng = np.random.default_rng(42)
         dim = 64
-        param_np = np.random.randn(dim, dim).astype(np.float32)
-        grad_np = np.random.randn(dim, dim).astype(np.float32) * 0.1
+        param_np = rng.standard_normal((dim, dim), dtype=np.float32)
+        grad_np = rng.standard_normal((dim, dim), dtype=np.float32) * 0.1
 
         # MLX optimizer
         mlx_param = mx.array(param_np.copy())
@@ -100,7 +98,17 @@ class TestOptimizerUpdateEquivalence:
         mlx_model.weight = mlx_param
         mx.eval(mlx_model.parameters())
 
-        mlx_opt = AdamW8Bit(learning_rate=1e-3)
+        learning_rate = 1e-3
+        beta1, beta2 = 0.9, 0.999
+        epsilon = 1e-8
+        # MLX uses uncorrected moments. Fold the first-step bias correction
+        # into its learning rate and epsilon to match bitsandbytes.
+        variance_correction = (1 - beta2) ** 0.5
+        mlx_opt = AdamW8Bit(
+            learning_rate=learning_rate * variance_correction / (1 - beta1),
+            betas=(beta1, beta2),
+            eps=epsilon * variance_correction,
+        )
         mlx_opt.init(mlx_model.trainable_parameters())
         mlx_opt.update(mlx_model, {"weight": mlx_grad})
         mx.eval(mlx_model.parameters(), mlx_opt.state)
@@ -113,7 +121,7 @@ class TestOptimizerUpdateEquivalence:
         torch_param.grad = torch.tensor(grad_np.copy())
 
         bnb_opt = bnb.optim.AdamW8bit(
-            [torch_param], lr=1e-3, betas=(0.9, 0.999), eps=1e-8
+            [torch_param], lr=learning_rate, betas=(beta1, beta2), eps=epsilon, weight_decay=0.0
         )
         bnb_opt.step()
 
@@ -131,7 +139,7 @@ class TestOptimizerUpdateEquivalence:
         # Compare update magnitudes
         mag_ratio = np.linalg.norm(mlx_flat) / (np.linalg.norm(bnb_flat) + 1e-10)
 
-        print(f"\n=== Single-Step Optimizer Update Comparison ===")
+        print("\n=== Single-Step Optimizer Update Comparison ===")
         print(f"  Cosine similarity: {cos_sim:.6f}")
         print(f"  Magnitude ratio:   {mag_ratio:.6f}")
         print(f"  MLX update norm:   {np.linalg.norm(mlx_flat):.6e}")
